@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "core/dsp/kernels.hpp"
+#include "display/noise_floor.hpp"
 #include "display/peak_finder.hpp"
 
 namespace specan {
@@ -171,6 +172,8 @@ void DisplayPipeline::publish() {
     frame.viewport = settings_.viewport;
     frame.traces = columns_;
     frame.peaks = find_peaks();
+    frame.noise_floor_db = estimate_noise_floor(columns_[static_cast<std::size_t>(choose_trace(
+        {TraceKind::live, TraceKind::average, TraceKind::max_hold, TraceKind::min_hold}))]);
     waterfall_.draw(frame.waterfall);
     frames_.publish();
 
@@ -179,10 +182,16 @@ void DisplayPipeline::publish() {
     }
 }
 
+TraceKind DisplayPipeline::choose_trace(std::initializer_list<TraceKind> preferred) const {
+    const auto* const found = std::ranges::find_if(preferred, [this](TraceKind kind) {
+        return settings_.traces[static_cast<std::size_t>(kind)];
+    });
+    return found == preferred.end() ? TraceKind::live : *found;
+}
+
 std::vector<Peak> DisplayPipeline::find_peaks() const {
-    const TraceKind source = settings_.traces[static_cast<std::size_t>(TraceKind::average)]
-                                 ? TraceKind::average
-                                 : TraceKind::live;
+    // Bursts come and go in the live trace faster than anyone can read.
+    const TraceKind source = choose_trace({TraceKind::max_hold, TraceKind::average});
     const DisplayFrame::Trace& levels = columns_[static_cast<std::size_t>(source)];
 
     std::vector<Peak> peaks;

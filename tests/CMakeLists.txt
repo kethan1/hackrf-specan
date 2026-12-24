@@ -31,6 +31,7 @@ specan_add_tests(display-tests
   SOURCES
     display/column_reducer_test.cpp
     display/display_pipeline_test.cpp
+    display/noise_floor_test.cpp
     display/peak_finder_test.cpp
     display/spectrum_axis_test.cpp
     display/trace_set_test.cpp

@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -45,6 +46,7 @@ struct DisplayFrame {
     Viewport viewport;
     std::array<Trace, TRACE_KINDS> traces;
     std::vector<Peak> peaks;
+    float noise_floor_db = 0.0F;
     WaterfallImage waterfall;
 };
 
@@ -76,6 +78,8 @@ class DisplayPipeline final : public SpectrumConsumer {
     void redraw();
     void reduce_changed_columns();
     void publish();
+    // The first of these traces that is selected, or the live one.
+    [[nodiscard]] TraceKind choose_trace(std::initializer_list<TraceKind> preferred) const;
     [[nodiscard]] std::vector<Peak> find_peaks() const;
 
     std::function<void()> on_frame_;

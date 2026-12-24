@@ -51,6 +51,26 @@ TEST_CASE("a frame shows the sweep at the size of the viewport", "[pipeline]") {
     CHECK(pipeline.take_frame() == nullptr);
 }
 
+TEST_CASE("peaks are taken from the steadiest trace", "[pipeline]") {
+    const auto plan = test::coarse_plan();
+    DisplayPipeline pipeline;
+    pipeline.apply({.viewport = {.columns = 80}, .traces = {true, false, true, false}});
+    pipeline.begin(plan);
+
+    std::vector<float> power(plan->bin_count, 1e-7F);
+    power[30] = 1e-3F;
+    sweep(pipeline, power);
+    sweep(pipeline, std::vector<float>(plan->bin_count, 1e-7F));
+    pipeline.apply({.viewport = {.columns = 80}, .traces = {true, false, true, false}});
+    pipeline.flush({});
+
+    const DisplayFrame* frame = pipeline.take_frame();
+    REQUIRE(frame != nullptr);
+    REQUIRE(frame->peaks.size() == 1);
+    CHECK_THAT(frame->peaks.front().level_db, WithinAbs(-30.0, 0.01));
+    CHECK_THAT(frame->noise_floor_db, WithinAbs(-70.0, 0.01));
+}
+
 TEST_CASE("a frozen display follows the viewport but not the data", "[pipeline]") {
     const auto plan = test::coarse_plan();
     DisplayPipeline pipeline;
