@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <span>
@@ -15,7 +16,8 @@ class CsvWriter {
   public:
     explicit CsvWriter(std::FILE* output) : output_(output) {}
 
-    void write(const SpectrumLayout& layout, std::uint32_t first_bin, std::span<const float> power);
+    void write(const SpectrumLayout& layout, std::uint32_t first_bin, std::span<const float> power,
+               std::chrono::system_clock::time_point time);
 
   private:
     std::FILE* output_;

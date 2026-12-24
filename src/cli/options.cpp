@@ -149,6 +149,10 @@ Options parse_options(std::span<const char* const> arguments) {
             options.sweep_limit = reader.number<std::uint64_t>();
         } else if (reader.is("-t", "--time")) {
             options.time_limit_seconds = reader.number<double>();
+        } else if (reader.is("-r", "--record")) {
+            options.record_file = reader.value();
+        } else if (reader.is("", "--play")) {
+            options.play_file = reader.value();
         } else if (reader.is("", "--stats")) {
             options.print_spectrum = false;
         } else if (reader.is("", "--simulate")) {
@@ -160,6 +164,9 @@ Options parse_options(std::span<const char* const> arguments) {
         }
     }
 
+    if (!options.record_file.empty() && !options.play_file.empty()) {
+        throw UsageError("--record and --play cannot be combined");
+    }
     if (!ranges.empty()) {
         options.sweep.ranges = std::move(ranges);
     }
@@ -189,6 +196,8 @@ Sweeps with a HackRF and prints the spectrum in the format of hackrf_sweep.
 
   -n, --sweeps COUNT       Stop after this many sweeps.
   -t, --time SECONDS       Stop after this time.
+  -r, --record FILE        Record to a file while sweeping.
+      --play FILE          Read a recording instead of the HackRF.
       --stats              Print performance figures instead of the spectrum.
       --simulate           Use a simulated HackRF.
   -h, --help

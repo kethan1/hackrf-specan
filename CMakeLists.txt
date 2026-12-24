@@ -26,6 +26,7 @@ add_subdirectory(src/core)
 add_subdirectory(src/device)
 add_subdirectory(src/display)
 add_subdirectory(src/engine)
+add_subdirectory(src/recording)
 add_subdirectory(src/cli)
 
 if (SPECAN_BUILD_GUI)

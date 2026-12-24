@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -15,6 +16,9 @@ struct Options {
     GainSettings gain;
     std::optional<std::uint64_t> sweep_limit;
     std::optional<double> time_limit_seconds;
+    std::filesystem::path record_file;
+    // Reads this recording instead of a radio.
+    std::filesystem::path play_file;
     bool print_spectrum = true;
     bool simulate = false;
     bool show_help = false;

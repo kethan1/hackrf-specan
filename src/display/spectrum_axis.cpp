@@ -46,10 +46,12 @@ std::vector<SpectrumAxis::Tick> SpectrumAxis::ticks(int count) const {
         const auto to_frequency = [&](double bin) {
             return band_origin + (bin - band.first_bin) * layout_->bin_width_hz;
         };
+        const double first = std::ceil(to_frequency(first_bin) / step);
         const double last = to_frequency(last_bin);
-        for (double n = std::ceil(to_frequency(first_bin) / step); n * step <= last; ++n) {
-            const double bin = band.first_bin + (n * step - band_origin) / layout_->bin_width_hz;
-            ticks.push_back({position_of_bin(bin), n * step});
+        for (int n = 0; n <= count && (first + n) * step <= last; ++n) {
+            const double frequency = (first + n) * step;
+            const double bin = band.first_bin + (frequency - band_origin) / layout_->bin_width_hz;
+            ticks.push_back({position_of_bin(bin), frequency});
         }
     }
     return ticks;

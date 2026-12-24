@@ -39,4 +39,5 @@ TEST_CASE("mistakes are reported", "[cli]") {
     CHECK_THROWS_AS(parse({"-f", "2400"}), UsageError);
     CHECK_THROWS_AS(parse({"-l", "24dB"}), UsageError);
     CHECK_THROWS_AS(parse({"--window", "square"}), UsageError);
+    CHECK_THROWS_AS(parse({"--record", "a", "--play", "b"}), UsageError);
 }

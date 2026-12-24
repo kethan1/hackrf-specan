@@ -44,6 +44,13 @@ specan_add_tests(engine-tests
   LIBRARIES specan-engine
 )
 
+specan_add_tests(recording-tests
+  SOURCES
+    recording/player_test.cpp
+    recording/recorder_test.cpp
+  LIBRARIES specan-recording
+)
+
 specan_add_tests(cli-tests
   SOURCES cli/options_test.cpp
   LIBRARIES specan-cli-options
