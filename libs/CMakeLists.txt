@@ -1,3 +1,8 @@
+set(QT_COMPONENTS Core Gui Widgets OpenGL OpenGLWidgets Concurrent Svg PrintSupport)
+find_package(Qt6 REQUIRED COMPONENTS ${QT_COMPONENTS})
+list(TRANSFORM QT_COMPONENTS PREPEND Qt6:: OUTPUT_VARIABLE QT_LIBRARIES)
+set(CMAKE_AUTOMOC ON)
+
 # hackrf_sweeper requires a CMake package named "msgpack", but msgpack-c 5+
 # installs its config as "msgpack-c". Fall back to a shim that forwards to it.
 find_package(msgpack QUIET CONFIG)

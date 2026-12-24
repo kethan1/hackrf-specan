@@ -14,5 +14,5 @@ elif [[ $# -gt 0 ]]; then
     exit 2
 fi
 
-find src include -type f \( -name '*.cpp' -o -name '*.hpp' -o -name '*.c' -o -name '*.h' \) -print0 |
+find src tests bench -type f \( -name '*.cpp' -o -name '*.hpp' -o -name '*.c' -o -name '*.h' \) -print0 |
     xargs -0 clang-format --style=file "${mode[@]}"

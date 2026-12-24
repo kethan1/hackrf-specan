@@ -81,9 +81,9 @@ class HackRFController {
     [[nodiscard]] std::vector<ScanRange> get_scan_ranges() const;
 
   private:
-    void update_device_gain(); // Must be called with mutex held
-    bool update_device_scan_ranges();  // ust be called with mutex held
-    void cleanup_device(); // Must be called with mutex held
+    void update_device_gain();        // Must be called with mutex held
+    bool update_device_scan_ranges(); // ust be called with mutex held
+    void cleanup_device();            // Must be called with mutex held
 
     hackrf_device* device_ = nullptr;
     std::unique_ptr<hackrf_sweep_state_t> sweep_state_;
