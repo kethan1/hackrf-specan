@@ -7,16 +7,10 @@
 #include <vector>
 
 #include "core/plan/sweep_config.hpp"
+#include "specan/core/spectrum/bin_map.hpp"
 #include "specan/core/spectrum/spectrum_layout.hpp"
 
 namespace specan {
-
-// Where a run of FFT bins belongs in the sweep.
-struct BinSlice {
-    std::uint32_t fft_bin = 0;
-    std::uint32_t first_bin = 0;
-    std::uint32_t count = 0;
-};
 
 struct Tuning {
     // The frequency the firmware reports in the header of each block.

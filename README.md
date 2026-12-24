@@ -5,7 +5,7 @@ A native spectrum analyzer for the [HackRF One](https://greatscottgadgets.com/ha
 - Sweeps up to 6 GHz in 0.74 s, or 0.49 s in fast mode
 - Receives ranges of up to 15 MHz in real time, without gaps
 - Averages every sample the HackRF delivers, not one FFT per tuning
-- Live, average, max hold and min hold traces, waterfall, zoom, peak labels
+- Live, average, max hold and min hold traces, density, waterfall, zoom, peak labels
 - Several frequency ranges side by side
 - Marks the bands of cellular networks, Wi-Fi, broadcast, aviation and others for the US and Europe, and scans only those if you like
 - Rejects most of the carriers that the HackRF produces by itself

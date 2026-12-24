@@ -143,17 +143,14 @@ SweepPlan make_common_plan(const SweepConfig& config, std::uint32_t largest_fft)
     return plan;
 }
 
-// Assigns the bins of each tuning to the bands they fall into. Bins are counted from 0 Hz here.
-class BinMapper {
+// Adds tunings and the bins that are used of them. Bins are counted from 0 Hz.
+class TuningMapper {
   public:
-    BinMapper(SweepPlan& plan, const std::vector<MhzRange>& bands)
-        : plan_(plan), bins_per_mhz_(plan.fft_size / (radio::SAMPLE_RATE_HZ / MHZ)) {
+    TuningMapper(SweepPlan& plan, const std::vector<MhzRange>& bands)
+        : plan_(plan), map_(plan), bins_per_mhz_(plan.fft_size / (radio::SAMPLE_RATE_HZ / MHZ)) {
         for (const MhzRange& band : bands) {
-            const std::uint32_t bin_count = (band.stop - band.start) * bins_per_mhz_;
-            plan_.bands.push_back(
-                {static_cast<double>(band.start * MHZ), plan_.bin_count, bin_count});
-            plan_.bin_count += bin_count;
-            band_origins_.push_back(band.start * bins_per_mhz_);
+            map_.add_band(static_cast<double>(band.start * MHZ), band.start * bins_per_mhz_,
+                          (band.stop - band.start) * bins_per_mhz_);
         }
     }
 
@@ -176,28 +173,24 @@ class BinMapper {
     }
 
   private:
-    void add_tuning(std::uint32_t mhz, std::initializer_list<BinSlice> runs) {
+    struct Run {
+        std::uint32_t fft_bin;
+        std::uint32_t position;
+        std::uint32_t count;
+    };
+
+    void add_tuning(std::uint32_t mhz, std::initializer_list<Run> runs) {
         Tuning tuning{.frequency_hz = mhz * MHZ, .slices = {}};
-        for (const BinSlice& run : runs) {
-            for (std::size_t n = 0; n < plan_.bands.size(); ++n) {
-                const Band& band = plan_.bands[n];
-                const std::uint32_t origin = band_origins_[n];
-                const std::uint32_t first = std::max(run.first_bin, origin);
-                const std::uint32_t last =
-                    std::min(run.first_bin + run.count, origin + band.bin_count);
-                if (first < last) {
-                    tuning.slices.push_back({.fft_bin = run.fft_bin + first - run.first_bin,
-                                             .first_bin = band.first_bin + first - origin,
-                                             .count = last - first});
-                }
-            }
+        for (const Run& run : runs) {
+            const auto slices = map_.slices(run.fft_bin, run.position, run.count);
+            tuning.slices.insert(tuning.slices.end(), slices.begin(), slices.end());
         }
         plan_.tunings.push_back(std::move(tuning));
     }
 
     SweepPlan& plan_;
+    BinMap map_;
     std::uint32_t bins_per_mhz_;
-    std::vector<std::uint32_t> band_origins_;
 };
 
 // Covers a range from another starting point, so that the tuner stops at other frequencies.
@@ -229,7 +222,7 @@ SweepPlan make_hopping_plan(const SweepConfig& config) {
         .interleaved = clean,
     };
 
-    BinMapper mapper(plan, bands);
+    TuningMapper mapper(plan, bands);
     const auto add_sweep = [&](bool shifted) {
         for (const MhzRange& range : hops) {
             const MhzRange tuned = shifted ? shift_tuner(range, step_mhz) : range;
