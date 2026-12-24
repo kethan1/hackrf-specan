@@ -1,23 +1,32 @@
 find_package(Catch2 3 REQUIRED)
 include(Catch)
 
-add_executable(core-tests
-  core/spectrum_assembler_test.cpp
-  core/sweep_plan_test.cpp
-  core/welch_test.cpp
-  core/window_test.cpp
+function(specan_add_tests name)
+  cmake_parse_arguments(PARSE_ARGV 1 TEST "" "" "SOURCES;LIBRARIES")
+  add_executable(${name} ${TEST_SOURCES})
+  specan_configure_target(${name})
+  target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(${name} PRIVATE ${TEST_LIBRARIES} Catch2::Catch2WithMain)
+  catch_discover_tests(${name})
+endfunction()
+
+specan_add_tests(core-tests
+  SOURCES
+    core/spectrum_assembler_test.cpp
+    core/sweep_plan_test.cpp
+    core/welch_test.cpp
+    core/window_test.cpp
+  LIBRARIES specan-core
 )
-specan_configure_target(core-tests)
-target_include_directories(core-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(core-tests PRIVATE specan-core Catch2::Catch2WithMain)
 
-catch_discover_tests(core-tests)
-
-add_executable(device-tests
-  device/simulated_radio_test.cpp
+specan_add_tests(device-tests
+  SOURCES device/simulated_radio_test.cpp
+  LIBRARIES specan-device
 )
-specan_configure_target(device-tests)
-target_include_directories(device-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(device-tests PRIVATE specan-device Catch2::Catch2WithMain)
 
-catch_discover_tests(device-tests)
+specan_add_tests(engine-tests
+  SOURCES
+    engine/engine_test.cpp
+    engine/spsc_ring_test.cpp
+  LIBRARIES specan-engine
+)

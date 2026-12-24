@@ -20,6 +20,9 @@ class SpectrumConsumer {
 
     // Every bin has been updated since the last call, except for those lost on the way.
     virtual void end_sweep() = 0;
+
+    // A batch of updates is complete, or the user interface asked for a new result.
+    virtual void flush() {}
 };
 
 } // namespace specan
