@@ -5,7 +5,7 @@
 #include <span>
 #include <vector>
 
-#include "core/plan/sweep_plan.hpp"
+#include "core/plan/spectrum_layout.hpp"
 #include "display/viewport.hpp"
 
 namespace specan {
@@ -28,7 +28,7 @@ enum class Extreme {
 class ColumnReducer {
   public:
     ColumnReducer() = default;
-    ColumnReducer(const SweepPlan& plan, const Viewport& viewport);
+    ColumnReducer(const SpectrumLayout& layout, const Viewport& viewport);
 
     [[nodiscard]] std::size_t columns() const noexcept {
         return columns_;

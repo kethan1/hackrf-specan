@@ -59,7 +59,7 @@ class SpectrumPlot final : public QWidget {
 
     const DisplayFrame* frame_ = nullptr;
     std::optional<SpectrumAxis> axis_;
-    std::shared_ptr<const SweepPlan> axis_plan_;
+    std::shared_ptr<const SpectrumLayout> axis_layout_;
     Viewport axis_viewport_;
     LevelRange levels_;
 

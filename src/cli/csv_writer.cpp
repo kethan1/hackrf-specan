@@ -7,6 +7,7 @@
 #include <iterator>
 
 #include "core/dsp/kernels.hpp"
+#include "core/plan/radio_timing.hpp"
 
 namespace specan::cli {
 namespace {
@@ -25,17 +26,17 @@ std::string timestamp() {
 
 } // namespace
 
-void CsvWriter::write(const SweepPlan& plan, std::uint32_t first_bin,
+void CsvWriter::write(const SpectrumLayout& layout, std::uint32_t first_bin,
                       std::span<const float> power) {
     decibels_.resize(power.size());
     kernels::to_decibels(power, decibels_);
 
-    const double start_hz = plan.frequency_at(first_bin);
-    const double stop_hz = start_hz + static_cast<double>(power.size()) * plan.bin_width_hz;
+    const double start_hz = layout.frequency_at(first_bin);
+    const double stop_hz = start_hz + static_cast<double>(power.size()) * layout.bin_width_hz;
 
     line_ = timestamp();
     std::format_to(std::back_inserter(line_), ", {:.0f}, {:.0f}, {:.2f}, {}", start_hz, stop_hz,
-                   plan.bin_width_hz, plan.fft_size);
+                   layout.bin_width_hz, std::lround(radio::SAMPLE_RATE_HZ / layout.bin_width_hz));
     for (const float value : decibels_) {
         std::format_to(std::back_inserter(line_), ", {:.2f}", value);
     }

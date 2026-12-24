@@ -3,7 +3,7 @@
 #include <memory>
 #include <vector>
 
-#include "core/plan/sweep_plan.hpp"
+#include "core/plan/spectrum_layout.hpp"
 #include "display/viewport.hpp"
 
 namespace specan {
@@ -20,7 +20,7 @@ class SpectrumAxis {
         double frequency_hz;
     };
 
-    SpectrumAxis(std::shared_ptr<const SweepPlan> plan, const Viewport& viewport);
+    SpectrumAxis(std::shared_ptr<const SpectrumLayout> layout, const Viewport& viewport);
 
     [[nodiscard]] double frequency_at(double position) const noexcept;
     [[nodiscard]] double position_of(double frequency_hz) const noexcept;
@@ -33,7 +33,7 @@ class SpectrumAxis {
   private:
     [[nodiscard]] double position_of_bin(double bin) const noexcept;
 
-    std::shared_ptr<const SweepPlan> plan_;
+    std::shared_ptr<const SpectrumLayout> layout_;
     Viewport viewport_;
 };
 

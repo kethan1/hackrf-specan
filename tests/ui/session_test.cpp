@@ -38,7 +38,7 @@ TEST_CASE("frames reach the GUI thread and follow the settings", "[session]") {
     session.set_running(true);
 
     REQUIRE(process_events_until([&] { return frame != nullptr && !frame->peaks.empty(); }));
-    CHECK(frame->plan == session.engine().plan());
+    CHECK(frame->layout == session.engine().plan());
     CHECK(frame->traces[0].size() == 300);
 
     session.set_running(false);

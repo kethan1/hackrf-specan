@@ -36,18 +36,18 @@ SweepConfig config_for(std::uint64_t start_mhz, std::uint64_t stop_mhz) {
 // Counts what it receives and checks that it fits the plan it was told about.
 class CheckingConsumer : public SpectrumConsumer {
   public:
-    void begin(std::shared_ptr<const SweepPlan> plan) override {
-        bin_count = plan->bin_count;
+    void begin(std::shared_ptr<const SpectrumLayout> layout) override {
+        bin_count = layout->bin_count;
     }
     void update(std::uint32_t first_bin, std::span<const float> power) override {
         if (first_bin + power.size() > bin_count) {
             out_of_range = true;
         }
     }
-    void end_sweep() override {
+    void end_sweep(TimePoint /*time*/) override {
         ++sweeps;
     }
-    void flush() override {
+    void flush(TimePoint /*time*/) override {
         ++flushes;
     }
 

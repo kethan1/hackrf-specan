@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "core/plan/spectrum_layout.hpp"
 #include "core/plan/sweep_config.hpp"
 
 namespace specan {
@@ -22,13 +23,6 @@ struct Tuning {
     // The frequency the firmware reports in the header of each block.
     std::uint64_t frequency_hz = 0;
     std::array<BinSlice, 2> slices;
-};
-
-// A contiguous stretch of spectrum. Frequencies refer to bin centers.
-struct Band {
-    double start_hz;
-    std::uint32_t first_bin;
-    std::uint32_t bin_count;
 };
 
 // The arguments of the firmware's sweep request.
@@ -49,15 +43,12 @@ class PlanError : public std::invalid_argument {
     using std::invalid_argument::invalid_argument;
 };
 
-// Everything needed to run a sweep and to give each FFT bin a fixed index in its result.
-struct SweepPlan {
-    std::uint32_t fft_size;
-    std::uint32_t bin_count;
-    double bin_width_hz;
-    std::uint32_t dwell_blocks;
-    WindowType window;
-    Detector detector;
-    std::vector<Band> bands;
+// Everything needed to receive a spectrum and to give each FFT bin a fixed index in it.
+struct SweepPlan : SpectrumLayout {
+    std::uint32_t fft_size = 0;
+    std::uint32_t dwell_blocks = 1;
+    WindowType window = WindowType::hann;
+    Detector detector = Detector::average;
     std::vector<Tuning> tunings;
 
     // Set for a sweep; without it the radio streams at `center_hz`.
@@ -68,11 +59,6 @@ struct SweepPlan {
         return !hops.has_value();
     }
     [[nodiscard]] double sweep_seconds() const noexcept;
-    [[nodiscard]] double frequency_at(double bin) const noexcept;
-    // The bin nearest to a frequency, clamped to the closest band.
-    [[nodiscard]] std::uint32_t bin_at(double frequency_hz) const noexcept;
-    // Whether both plans cover the same spectrum, if only with different bins.
-    [[nodiscard]] bool covers_same_bands(const SweepPlan& other) const noexcept;
 };
 
 // The width in Hz of the bins that a request for `bin_width_hz` leads to.

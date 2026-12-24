@@ -54,6 +54,7 @@ class ProcessingThread final : public TransferSink {
   private:
     struct Transfer {
         std::uint32_t epoch;
+        SpectrumConsumer::TimePoint arrival;
         std::size_t size;
         std::array<std::byte, Radio::MAX_TRANSFER_BYTES> bytes;
     };

@@ -16,7 +16,9 @@ SpectrumAssembler::SpectrumAssembler(std::shared_ptr<const SweepPlan> plan,
           std::max<std::size_t>(1, plan_->dwell_blocks * radio::BLOCK_SAMPLES / welch_.hop())),
       scratch_(plan_->fft_size) {}
 
-void SpectrumAssembler::consume(std::span<const std::byte> transfer) {
+void SpectrumAssembler::consume(std::span<const std::byte> transfer,
+                                SpectrumConsumer::TimePoint arrival) {
+    arrival_ = arrival;
     if (plan_->is_realtime()) {
         consume_stream(as_samples(transfer));
     } else {
@@ -111,7 +113,7 @@ void SpectrumAssembler::finish_tuning() {
 
 void SpectrumAssembler::finish_sweep() {
     ++stats_.sweeps;
-    consumer_.end_sweep();
+    consumer_.end_sweep(arrival_);
 }
 
 } // namespace specan

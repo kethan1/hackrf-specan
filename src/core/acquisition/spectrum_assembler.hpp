@@ -26,7 +26,7 @@ class SpectrumAssembler {
   public:
     SpectrumAssembler(std::shared_ptr<const SweepPlan> plan, SpectrumConsumer& consumer);
 
-    void consume(std::span<const std::byte> transfer);
+    void consume(std::span<const std::byte> transfer, SpectrumConsumer::TimePoint arrival);
 
     // The counts since the last call.
     [[nodiscard]] AcquisitionStats take_stats() noexcept;
@@ -45,6 +45,7 @@ class SpectrumAssembler {
     WelchEstimator welch_;
     std::size_t segments_per_update_;
 
+    SpectrumConsumer::TimePoint arrival_;
     std::size_t tuning_ = 0;
     std::uint32_t blocks_ = 0;
     std::vector<IqSample> pending_;

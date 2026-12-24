@@ -15,8 +15,8 @@ namespace {
 
 void sweep(DisplayPipeline& pipeline, const std::vector<float>& power) {
     pipeline.update(0, power);
-    pipeline.end_sweep();
-    pipeline.flush();
+    pipeline.end_sweep(std::chrono::steady_clock::now());
+    pipeline.flush({});
 }
 
 const DisplayFrame::Trace& trace(const DisplayFrame& frame, TraceKind kind) {
@@ -39,7 +39,7 @@ TEST_CASE("a frame shows the sweep at the size of the viewport", "[pipeline]") {
     CHECK(frames == 1);
     const DisplayFrame* frame = pipeline.take_frame();
     REQUIRE(frame != nullptr);
-    CHECK(frame->plan == plan);
+    CHECK(frame->layout == plan);
     REQUIRE(trace(*frame, TraceKind::live).size() == 40);
     CHECK_THAT(trace(*frame, TraceKind::live)[15], WithinAbs(-20.0, 0.01));
     CHECK_THAT(trace(*frame, TraceKind::live)[30], WithinAbs(-90.0, 0.01));
@@ -59,7 +59,7 @@ TEST_CASE("a frozen display follows the viewport but not the data", "[pipeline]"
 
     DisplaySettings settings{.viewport = {.columns = 64}, .frozen = true};
     pipeline.apply(settings);
-    pipeline.flush();
+    pipeline.flush({});
     sweep(pipeline, std::vector<float>(plan->bin_count, 1.0F));
 
     const DisplayFrame* frame = pipeline.take_frame();
@@ -80,7 +80,7 @@ TEST_CASE("a new plan starts from scratch", "[pipeline]") {
 
     const DisplayFrame* frame = pipeline.take_frame();
     REQUIRE(frame != nullptr);
-    CHECK(frame->plan == wider);
+    CHECK(frame->layout == wider);
     CHECK_THAT(trace(*frame, TraceKind::max_hold)[0], WithinAbs(-30.0, 0.01));
 }
 
@@ -88,7 +88,7 @@ TEST_CASE("an interruption keeps what was measured before", "[pipeline]") {
     const auto plan = test::coarse_plan();
     DisplayPipeline pipeline;
     pipeline.apply({.viewport = {}, .traces = {true, false, true, false}});
-    pipeline.flush();
+    pipeline.flush({});
     pipeline.begin(plan);
     sweep(pipeline, std::vector<float>(80, 1.0F));
 

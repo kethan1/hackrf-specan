@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "core/plan/sweep_plan.hpp"
+#include "core/plan/spectrum_layout.hpp"
 
 namespace specan::cli {
 
@@ -15,7 +15,7 @@ class CsvWriter {
   public:
     explicit CsvWriter(std::FILE* output) : output_(output) {}
 
-    void write(const SweepPlan& plan, std::uint32_t first_bin, std::span<const float> power);
+    void write(const SpectrumLayout& layout, std::uint32_t first_bin, std::span<const float> power);
 
   private:
     std::FILE* output_;

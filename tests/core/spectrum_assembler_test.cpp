@@ -65,7 +65,7 @@ TEST_CASE("a carrier shows up at its frequency", "[assembler]") {
     test::SpectrumRecorder consumer;
     SpectrumAssembler assembler(plan, consumer);
     for (const Tuning& tuning : plan->tunings) {
-        assembler.consume(sweep_block(*plan, tuning, carrier_hz));
+        assembler.consume(sweep_block(*plan, tuning, carrier_hz), {});
     }
 
     CHECK(consumer.sweeps == 1);
@@ -81,10 +81,10 @@ TEST_CASE("a dwell collects several blocks per tuning", "[assembler]") {
     SpectrumAssembler assembler(plan, consumer);
 
     const auto block = sweep_block(*plan, plan->tunings.front(), 2'401'000'000.0);
-    assembler.consume(block);
-    assembler.consume(block);
+    assembler.consume(block, {});
+    assembler.consume(block, {});
     CHECK(consumer.power.empty());
-    assembler.consume(block);
+    assembler.consume(block, {});
     CHECK_FALSE(consumer.power.empty());
 }
 
@@ -94,9 +94,9 @@ TEST_CASE("lost blocks are counted and do not shift the spectrum", "[assembler]"
     SpectrumAssembler assembler(plan, consumer);
 
     for (const std::size_t tuning : {0U, 1U, 4U, 5U, 0U, 1U, 2U, 1U}) {
-        assembler.consume(sweep_block(*plan, plan->tunings[tuning], 2'448'000'000.0));
+        assembler.consume(sweep_block(*plan, plan->tunings[tuning], 2'448'000'000.0), {});
     }
-    assembler.consume(std::vector<std::byte>(radio::BLOCK_BYTES));
+    assembler.consume(std::vector<std::byte>(radio::BLOCK_BYTES), {});
 
     const AcquisitionStats stats = assembler.take_stats();
     CHECK(stats.missed_tunings == 2 + 4);
@@ -122,7 +122,7 @@ TEST_CASE("a stream is cut into updates however it arrives", "[assembler]") {
         test::SpectrumRecorder consumer;
         SpectrumAssembler assembler(plan, consumer);
         for (std::size_t offset = 0; offset < bytes.size(); offset += chunk) {
-            assembler.consume(bytes.subspan(offset, std::min(chunk, bytes.size() - offset)));
+            assembler.consume(bytes.subspan(offset, std::min(chunk, bytes.size() - offset)), {});
         }
         return consumer;
     };
@@ -141,7 +141,7 @@ TEST_CASE("the converter's peak level is reported", "[assembler]") {
     const auto plan = plan_for({2400 * MHZ, 2420 * MHZ}, SweepStyle::clean);
     test::SpectrumRecorder consumer;
     SpectrumAssembler assembler(plan, consumer);
-    assembler.consume(sweep_block(*plan, plan->tunings.front(), 2'401'000'000.0));
+    assembler.consume(sweep_block(*plan, plan->tunings.front(), 2'401'000'000.0), {});
 
     CHECK(assembler.take_stats().peak_magnitude == 127);
 }

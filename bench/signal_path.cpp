@@ -73,7 +73,7 @@ void benchmark_display() {
         DisplayPipeline pipeline;
         DisplaySettings settings{.viewport = {.columns = 1920}, .traces = {true, true, true, true}};
         pipeline.apply(settings);
-        pipeline.flush();
+        pipeline.flush({});
         pipeline.begin(plan);
 
         const std::vector<float> power(plan->fft_size / 4, 1e-7F);
@@ -83,12 +83,12 @@ void benchmark_display() {
                     pipeline.update(slice.first_bin, power);
                 }
             }
-            pipeline.end_sweep();
+            pipeline.end_sweep(Clock::now());
         });
         const double redraw = seconds_per_call([&] {
             settings.viewport.right = settings.viewport.right == 1.0 ? 0.999 : 1.0;
             pipeline.apply(settings);
-            pipeline.flush();
+            pipeline.flush({});
         });
         std::printf("%-10u %12.2f %9.1f%% %12.2f\n", plan->bin_count, sweep * 1e3,
                     sweep / plan->sweep_seconds() * 100, redraw * 1e3);

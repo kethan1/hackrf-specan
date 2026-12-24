@@ -44,6 +44,7 @@ void ProcessingThread::set_plan(std::shared_ptr<const SweepPlan> plan) {
 void ProcessingThread::on_transfer(std::span<const std::byte> transfer) noexcept {
     const bool stored = ring_.try_push([&](Transfer& slot) {
         slot.epoch = epoch_.load(std::memory_order_relaxed);
+        slot.arrival = std::chrono::steady_clock::now();
         slot.size = std::min(transfer.size(), slot.bytes.size());
         std::copy_n(transfer.begin(), slot.size, slot.bytes.begin());
     });
@@ -85,7 +86,7 @@ void ProcessingThread::run() {
             process(*transfer);
             ring_.pop();
         }
-        consumer_.flush();
+        consumer_.flush(std::chrono::steady_clock::now());
 
         wake_count_.wait(wake_count, std::memory_order_acquire);
     }
@@ -115,8 +116,8 @@ void ProcessingThread::process(const Transfer& transfer) {
     }
 
     const auto start = std::chrono::steady_clock::now();
-    assembler_->consume(std::span(transfer.bytes).first(transfer.size));
-    consumer_.flush();
+    assembler_->consume(std::span(transfer.bytes).first(transfer.size), transfer.arrival);
+    consumer_.flush(transfer.arrival);
     record(assembler_->take_stats(), std::chrono::steady_clock::now() - start);
 }
 

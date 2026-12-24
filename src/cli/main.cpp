@@ -27,17 +27,17 @@ class SweepPrinter final : public SpectrumConsumer {
   public:
     explicit SweepPrinter(const Options& options) : options_(options), writer_(stdout) {}
 
-    void begin(std::shared_ptr<const SweepPlan> plan) override {
-        plan_ = std::move(plan);
+    void begin(std::shared_ptr<const SpectrumLayout> layout) override {
+        layout_ = std::move(layout);
     }
 
     void update(std::uint32_t first_bin, std::span<const float> power) override {
         if (options_.print_spectrum && !is_done()) {
-            writer_.write(*plan_, first_bin, power);
+            writer_.write(*layout_, first_bin, power);
         }
     }
 
-    void end_sweep() override {
+    void end_sweep(TimePoint /*time*/) override {
         ++sweeps_;
     }
 
@@ -48,7 +48,7 @@ class SweepPrinter final : public SpectrumConsumer {
   private:
     const Options& options_;
     CsvWriter writer_;
-    std::shared_ptr<const SweepPlan> plan_;
+    std::shared_ptr<const SpectrumLayout> layout_;
     std::atomic<std::uint64_t> sweeps_ = 0;
 };
 

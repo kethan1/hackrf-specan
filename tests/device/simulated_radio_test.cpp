@@ -51,7 +51,7 @@ test::SpectrumRecorder receive(const SweepConfig& config, int vga_db) {
     radio->stop();
 
     test::SpectrumRecorder recorder;
-    SpectrumAssembler(plan, recorder).consume(bytes);
+    SpectrumAssembler(plan, recorder).consume(bytes, {});
     return recorder;
 }
 

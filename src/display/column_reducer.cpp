@@ -13,11 +13,11 @@ constexpr double EDGE_TOLERANCE = 1e-6;
 
 } // namespace
 
-ColumnReducer::ColumnReducer(const SweepPlan& plan, const Viewport& viewport)
-    : bin_count_(plan.bin_count), columns_(viewport.columns),
-      origin_(viewport.left * plan.bin_count),
-      bins_per_column_((viewport.right - viewport.left) * plan.bin_count / viewport.columns) {
-    for (const Band& band : plan.bands) {
+ColumnReducer::ColumnReducer(const SpectrumLayout& layout, const Viewport& viewport)
+    : bin_count_(layout.bin_count), columns_(viewport.columns),
+      origin_(viewport.left * layout.bin_count),
+      bins_per_column_((viewport.right - viewport.left) * layout.bin_count / viewport.columns) {
+    for (const Band& band : layout.bands) {
         band_starts_.push_back(band.first_bin);
     }
 }

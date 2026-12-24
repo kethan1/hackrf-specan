@@ -58,10 +58,10 @@ void SpectrumPlot::set_frame(const DisplayFrame* frame) {
     frame_ = frame;
     canvas_->set_frame(frame);
 
-    if (axis_plan_ != frame->plan || !(axis_viewport_ == frame->viewport)) {
-        axis_plan_ = frame->plan;
+    if (axis_layout_ != frame->layout || !(axis_viewport_ == frame->viewport)) {
+        axis_layout_ = frame->layout;
         axis_viewport_ = frame->viewport;
-        axis_.emplace(axis_plan_, axis_viewport_);
+        axis_.emplace(axis_layout_, axis_viewport_);
         peaks_ = frame->peaks;
         update();
         overlay_->update();
@@ -122,7 +122,7 @@ void SpectrumPlot::paintEvent(QPaintEvent* /*event*/) {
     }
     const auto ticks = axis_->ticks(std::max(1, area.width() / PIXELS_PER_FREQUENCY_TICK));
     const double step = tick_step((axis_viewport_.right - axis_viewport_.left) *
-                                      axis_plan_->bin_count * axis_plan_->bin_width_hz,
+                                      axis_layout_->bin_count * axis_layout_->bin_width_hz,
                                   std::max(1, area.width() / PIXELS_PER_FREQUENCY_TICK));
     int free_from = 0;
     for (const SpectrumAxis::Tick& tick : ticks) {
@@ -183,7 +183,7 @@ void SpectrumPlot::paint_peaks(QPainter& painter) const {
         painter.setBrush(Qt::white);
         painter.drawPolygon(QPolygonF{{x, y}, {x - ARROW, y - ARROW}, {x + ARROW, y - ARROW}});
 
-        const QString text = frequency_label(peak.frequency_hz, axis_plan_->bin_width_hz) + "\n" +
+        const QString text = frequency_label(peak.frequency_hz, axis_layout_->bin_width_hz) + "\n" +
                              level_label(peak.level_db);
         QRect box = metrics.boundingRect(QRect(0, 0, 400, 100), Qt::AlignHCenter, text);
         box.moveCenter(QPoint(static_cast<int>(x), 0));
@@ -208,7 +208,7 @@ void SpectrumPlot::paint_cursor(QPainter& painter) const {
     painter.drawLine(x, 0, x, canvas_->height());
 
     std::vector<std::pair<QString, QColor>> readings{
-        {frequency_label(axis_->frequency_at(position), axis_plan_->bin_width_hz), Qt::white}};
+        {frequency_label(axis_->frequency_at(position), axis_layout_->bin_width_hz), Qt::white}};
     const auto column =
         static_cast<std::size_t>(std::clamp(position, 0.0, 1.0) * axis_viewport_.columns);
     for (std::size_t n = 0; n < TRACE_KINDS; ++n) {

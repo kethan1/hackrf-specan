@@ -33,13 +33,13 @@ const DisplayFrame* DisplayPipeline::take_frame() noexcept {
     return frames_.update() ? &frames_.front() : nullptr;
 }
 
-void DisplayPipeline::begin(std::shared_ptr<const SweepPlan> plan) {
-    if (plan == plan_) {
+void DisplayPipeline::begin(std::shared_ptr<const SpectrumLayout> layout) {
+    if (layout == layout_) {
         return;
     }
-    plan_ = std::move(plan);
-    traces_.resize(plan_->bin_count);
-    waterfall_.resize(plan_->bin_count);
+    layout_ = std::move(layout);
+    traces_.resize(layout_->bin_count);
+    waterfall_.resize(layout_->bin_count);
     rebuild_view();
 }
 
@@ -56,20 +56,20 @@ void DisplayPipeline::update(std::uint32_t first_bin, std::span<const float> pow
                                                          std::max(changed_bins_.last, bins.last)};
 }
 
-void DisplayPipeline::end_sweep() {
+void DisplayPipeline::end_sweep(TimePoint time) {
     if (settings_.frozen) {
         return;
     }
     traces_.end_sweep();
-    waterfall_.end_sweep(Clock::now());
+    waterfall_.end_sweep(time);
 }
 
-void DisplayPipeline::flush() {
+void DisplayPipeline::flush(TimePoint /*time*/) {
     adopt_settings();
 
     const auto now = Clock::now();
     const bool has_news = changed_bins_.size() > 0 && now - last_publish_ >= PUBLISH_INTERVAL;
-    if (plan_ && (must_publish_ || has_news)) {
+    if (layout_ && (must_publish_ || has_news)) {
         last_publish_ = now;
         publish();
     }
@@ -105,10 +105,10 @@ void DisplayPipeline::adopt_settings() {
 }
 
 void DisplayPipeline::rebuild_view() {
-    if (!plan_) {
+    if (!layout_) {
         return;
     }
-    view_ = ColumnReducer(*plan_, settings_.viewport);
+    view_ = ColumnReducer(*layout_, settings_.viewport);
     waterfall_.set_view(view_);
 
     for (std::size_t n = 0; n < TRACE_KINDS; ++n) {
@@ -118,8 +118,8 @@ void DisplayPipeline::rebuild_view() {
 }
 
 void DisplayPipeline::redraw() {
-    if (plan_) {
-        changed_bins_ = {0, plan_->bin_count};
+    if (layout_) {
+        changed_bins_ = {0, layout_->bin_count};
         must_publish_ = true;
     }
 }
@@ -149,7 +149,7 @@ void DisplayPipeline::publish() {
     reduce_changed_columns();
 
     DisplayFrame& frame = frames_.back();
-    frame.plan = plan_;
+    frame.layout = layout_;
     frame.viewport = settings_.viewport;
     frame.traces = columns_;
     frame.peaks = find_peaks();
@@ -172,9 +172,9 @@ std::vector<Peak> DisplayPipeline::find_peaks() const {
         const BinRange bins = view_.bins(peak.column);
         const auto power = traces_.power(source).subspan(bins.first, bins.size());
         const auto strongest = std::ranges::max_element(power) - power.begin();
-        peaks.push_back(
-            {plan_->frequency_at(static_cast<double>(bins.first) + static_cast<double>(strongest)),
-             peak.level_db});
+        peaks.push_back({layout_->frequency_at(static_cast<double>(bins.first) +
+                                               static_cast<double>(strongest)),
+                         peak.level_db});
     }
     return peaks;
 }

@@ -9,14 +9,14 @@ namespace specan::test {
 
 class SpectrumRecorder : public SpectrumConsumer {
   public:
-    void begin(std::shared_ptr<const SweepPlan> /*plan*/) override {}
+    void begin(std::shared_ptr<const SpectrumLayout> /*layout*/) override {}
 
     void update(std::uint32_t first_bin, std::span<const float> values) override {
         power.resize(std::max(power.size(), first_bin + values.size()));
         std::ranges::copy(values, power.begin() + first_bin);
     }
 
-    void end_sweep() override {
+    void end_sweep(TimePoint /*time*/) override {
         ++sweeps;
     }
 
