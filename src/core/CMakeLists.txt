@@ -5,6 +5,7 @@ add_library(specan-core STATIC
   dsp/kernels.cpp
   dsp/welch.cpp
   dsp/window.cpp
+  plan/sweep_plan.cpp
 )
 specan_configure_target(specan-core)
 target_link_libraries(specan-core PRIVATE PkgConfig::FFTW3F)

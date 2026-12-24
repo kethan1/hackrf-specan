@@ -2,6 +2,7 @@ find_package(Catch2 3 REQUIRED)
 include(Catch)
 
 add_executable(core-tests
+  core/sweep_plan_test.cpp
   core/welch_test.cpp
   core/window_test.cpp
 )

@@ -1,0 +1,258 @@
+#include "core/plan/sweep_plan.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <string>
+
+#include "core/plan/radio_timing.hpp"
+
+namespace specan {
+namespace {
+
+constexpr std::uint64_t MHZ = 1'000'000;
+
+// A block loses its first samples to the header, so an FFT cannot span all of it.
+constexpr std::uint32_t MAX_SWEEP_FFT = 8'000;
+constexpr std::uint32_t MAX_REALTIME_FFT = 40'000;
+constexpr std::uint32_t MIN_FFT = 16;
+
+// Every quarter and eighth of the baseband has to be a whole number of bins.
+constexpr std::uint32_t FFT_GRANULARITY = 8;
+
+// Tones next to the centre frequency are hard to tell from the DC spike. A range this narrow fits
+// beside it instead.
+constexpr std::uint64_t DC_CLEARANCE_HZ = 500'000;
+constexpr std::uint64_t MAX_OFFSET_SPAN_HZ = radio::BASEBAND_FILTER_HZ / 2 - DC_CLEARANCE_HZ;
+
+struct MhzRange {
+    std::uint32_t start;
+    std::uint32_t stop;
+};
+
+bool has_only_small_factors(std::uint32_t value) {
+    for (const std::uint32_t factor : {2U, 3U, 5U}) {
+        while (value % factor == 0) {
+            value /= factor;
+        }
+    }
+    return value == 1;
+}
+
+// FFTW is up to 20 times slower for sizes with a large prime factor.
+std::uint32_t choose_fft_size(double bin_width_hz, std::uint32_t largest) {
+    const double wanted = std::ceil(radio::SAMPLE_RATE_HZ / bin_width_hz - 1e-6);
+    auto size = static_cast<std::uint32_t>(std::clamp(wanted, double{MIN_FFT}, double(largest)));
+
+    size = (size + FFT_GRANULARITY - 1) / FFT_GRANULARITY * FFT_GRANULARITY;
+    while (!has_only_small_factors(size)) {
+        size += FFT_GRANULARITY;
+    }
+    return size;
+}
+
+void validate(const SweepConfig& config) {
+    if (config.ranges.empty()) {
+        throw PlanError("Add at least one frequency range.");
+    }
+    if (!(config.bin_width_hz > 0)) {
+        throw PlanError("The bin width has to be positive.");
+    }
+    if (config.dwell_blocks == 0) {
+        throw PlanError("The dwell has to be at least one block.");
+    }
+    for (const FrequencyRange& range : config.ranges) {
+        if (range.start_hz >= range.stop_hz) {
+            throw PlanError("A range has to stop above the frequency it starts at.");
+        }
+        if (range.stop_hz > radio::MAX_FREQUENCY_MHZ * MHZ) {
+            throw PlanError("The HackRF tunes up to " + std::to_string(radio::MAX_FREQUENCY_MHZ) +
+                            " MHz.");
+        }
+    }
+}
+
+// The firmware only takes whole MHz and always completes the step it is in.
+MhzRange align_to_step(const FrequencyRange& range, std::uint32_t step_mhz) {
+    const auto start = static_cast<std::uint32_t>(range.start_hz / MHZ);
+    const auto stop = static_cast<std::uint32_t>((range.stop_hz + MHZ - 1) / MHZ);
+    const std::uint32_t length = (stop - start + step_mhz - 1) / step_mhz * step_mhz;
+
+    const std::uint32_t last_start = radio::MAX_FREQUENCY_MHZ - length;
+    const std::uint32_t aligned_start = std::min(start, last_start);
+    return {aligned_start, aligned_start + length};
+}
+
+std::vector<MhzRange> merge_ranges(std::vector<FrequencyRange> ranges, std::uint32_t step_mhz) {
+    std::ranges::sort(ranges, {}, &FrequencyRange::start_hz);
+
+    std::vector<FrequencyRange> merged;
+    for (const FrequencyRange& range : ranges) {
+        if (!merged.empty() &&
+            range.start_hz <= align_to_step(merged.back(), step_mhz).stop * MHZ) {
+            merged.back().stop_hz = std::max(merged.back().stop_hz, range.stop_hz);
+        } else {
+            merged.push_back(range);
+        }
+    }
+
+    if (merged.size() > radio::MAX_SWEEP_RANGES) {
+        throw PlanError("The HackRF sweeps at most " + std::to_string(radio::MAX_SWEEP_RANGES) +
+                        " separate ranges.");
+    }
+
+    std::vector<MhzRange> aligned;
+    for (const FrequencyRange& range : merged) {
+        aligned.push_back(align_to_step(range, step_mhz));
+    }
+    return aligned;
+}
+
+SweepPlan make_common_plan(const SweepConfig& config, std::uint32_t largest_fft) {
+    SweepPlan plan{};
+    plan.fft_size = choose_fft_size(config.bin_width_hz, largest_fft);
+    plan.bin_width_hz = double{radio::SAMPLE_RATE_HZ} / plan.fft_size;
+    plan.dwell_blocks = config.dwell_blocks;
+    plan.window = config.window;
+    plan.detector = config.detector;
+    return plan;
+}
+
+// Two tunings 5 MHz apart, each keeping the 5 MHz on either side of the middle of its baseband,
+// tile 20 MHz without gaps.
+void add_clean_step(SweepPlan& plan, std::uint64_t start_hz) {
+    const std::uint32_t quarter = plan.fft_size / 4;
+    const std::uint32_t lower = plan.fft_size / 8 * 5;
+    const std::uint32_t upper = plan.fft_size / 8;
+
+    for (const std::uint32_t half : {0U, 1U}) {
+        const std::uint32_t first = plan.bin_count + half * quarter;
+        plan.tunings.push_back({
+            .frequency_hz = start_hz + half * radio::SAMPLE_RATE_HZ / 4,
+            .slices = {{{lower, first, quarter}, {upper, first + 2 * quarter, quarter}}},
+            .dc_bin = std::nullopt,
+        });
+    }
+    plan.bin_count += plan.fft_size;
+}
+
+void add_fast_step(SweepPlan& plan, std::uint64_t start_hz) {
+    const std::uint32_t half = plan.fft_size / 8 * 3;
+    const std::uint32_t first = plan.bin_count;
+
+    plan.tunings.push_back({
+        .frequency_hz = start_hz,
+        .slices = {{{plan.fft_size - half, first, half}, {0, first + half, half}}},
+        .dc_bin = first + half,
+    });
+    plan.bin_count += 2 * half;
+}
+
+SweepPlan make_hopping_plan(const SweepConfig& config) {
+    const bool clean = config.style == SweepStyle::clean;
+    const std::uint32_t step_hz = clean ? radio::SAMPLE_RATE_HZ : radio::BASEBAND_FILTER_HZ;
+    const auto step_mhz = static_cast<std::uint32_t>(step_hz / MHZ);
+
+    SweepPlan plan = make_common_plan(config, MAX_SWEEP_FFT);
+    plan.hops = HopSequence{
+        .ranges = {},
+        .step_width_hz = step_hz,
+        .lo_offset_hz = radio::BASEBAND_FILTER_HZ / 2,
+        .interleaved = clean,
+    };
+
+    for (const MhzRange& range : merge_ranges(config.ranges, step_mhz)) {
+        plan.hops->ranges.push_back(
+            {static_cast<std::uint16_t>(range.start), static_cast<std::uint16_t>(range.stop)});
+
+        const std::uint32_t first_bin = plan.bin_count;
+        for (std::uint32_t mhz = range.start; mhz < range.stop; mhz += step_mhz) {
+            clean ? add_clean_step(plan, mhz * MHZ) : add_fast_step(plan, mhz * MHZ);
+        }
+        plan.bands.push_back(
+            {static_cast<double>(range.start * MHZ), first_bin, plan.bin_count - first_bin});
+    }
+    return plan;
+}
+
+SweepPlan make_realtime_plan(const SweepConfig& config) {
+    const FrequencyRange& range = config.ranges.front();
+    const std::uint64_t span = range.stop_hz - range.start_hz;
+    const bool beside_dc = span <= MAX_OFFSET_SPAN_HZ;
+
+    SweepPlan plan = make_common_plan(config, MAX_REALTIME_FFT);
+    plan.center_hz = beside_dc ? range.stop_hz + DC_CLEARANCE_HZ : range.start_hz + span / 2;
+
+    const double offset = static_cast<double>(range.start_hz) - static_cast<double>(plan.center_hz);
+    const auto first = static_cast<std::int64_t>(std::llround(offset / plan.bin_width_hz));
+    const auto count =
+        static_cast<std::uint32_t>(std::llround(static_cast<double>(span) / plan.bin_width_hz) + 1);
+
+    const auto below_dc = std::min(count, static_cast<std::uint32_t>(-first));
+    const auto wrapped = static_cast<std::uint32_t>(first + plan.fft_size);
+
+    Tuning tuning{.frequency_hz = plan.center_hz, .slices = {}, .dc_bin = std::nullopt};
+    tuning.slices[0] = {wrapped, 0, below_dc};
+    if (count > below_dc) {
+        tuning.slices[1] = {0, below_dc, count - below_dc};
+        tuning.dc_bin = below_dc;
+    }
+
+    plan.bin_count = count;
+    plan.bands = {
+        {static_cast<double>(plan.center_hz) + static_cast<double>(first) * plan.bin_width_hz, 0,
+         count}};
+    plan.tunings = {tuning};
+    return plan;
+}
+
+bool fits_passband(const SweepConfig& config) {
+    return config.ranges.size() == 1 &&
+           config.ranges.front().stop_hz - config.ranges.front().start_hz <=
+               radio::BASEBAND_FILTER_HZ;
+}
+
+} // namespace
+
+double SweepPlan::sweep_seconds() const noexcept {
+    const std::uint32_t blocks = is_realtime() ? 1 : 1 + radio::DISCARDED_BLOCKS;
+    const double samples = static_cast<double>(tunings.size()) * dwell_blocks * blocks *
+                           static_cast<double>(radio::BLOCK_SAMPLES);
+    return std::max(samples, double(fft_size)) / radio::SAMPLE_RATE_HZ;
+}
+
+double SweepPlan::frequency_at(double bin) const noexcept {
+    const auto above = std::ranges::upper_bound(
+        bands, bin, {}, [](const Band& band) { return static_cast<double>(band.first_bin) - 0.5; });
+    const Band& band = above == bands.begin() ? bands.front() : *std::prev(above);
+    return band.start_hz + (bin - band.first_bin) * bin_width_hz;
+}
+
+std::uint32_t SweepPlan::bin_at(double frequency_hz) const noexcept {
+    std::uint32_t nearest = 0;
+    double smallest_error = std::numeric_limits<double>::max();
+
+    for (const Band& band : bands) {
+        const double offset = std::round((frequency_hz - band.start_hz) / bin_width_hz);
+        const double index = std::clamp(offset, 0.0, double(band.bin_count - 1));
+        const double error = std::abs(band.start_hz + index * bin_width_hz - frequency_hz);
+        if (error < smallest_error) {
+            smallest_error = error;
+            nearest = band.first_bin + static_cast<std::uint32_t>(index);
+        }
+    }
+    return nearest;
+}
+
+double achievable_bin_width(double bin_width_hz, bool realtime) {
+    return double{radio::SAMPLE_RATE_HZ} /
+           choose_fft_size(bin_width_hz, realtime ? MAX_REALTIME_FFT : MAX_SWEEP_FFT);
+}
+
+SweepPlan make_sweep_plan(const SweepConfig& config) {
+    validate(config);
+    return config.prefer_realtime && fits_passband(config) ? make_realtime_plan(config)
+                                                           : make_hopping_plan(config);
+}
+
+} // namespace specan
