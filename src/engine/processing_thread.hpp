@@ -26,6 +26,8 @@ struct ProcessingStats {
     std::uint64_t missed_tunings = 0;
     std::uint64_t invalid_blocks = 0;
     std::chrono::nanoseconds busy{0};
+
+    friend ProcessingStats operator-(const ProcessingStats& a, const ProcessingStats& b) noexcept;
 };
 
 // Takes transfers off the radio's thread and turns them into spectrum updates.

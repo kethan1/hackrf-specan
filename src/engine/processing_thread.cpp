@@ -11,6 +11,17 @@ constexpr std::size_t RING_TRANSFERS = 64;
 
 } // namespace
 
+ProcessingStats operator-(const ProcessingStats& a, const ProcessingStats& b) noexcept {
+    return {
+        .transfers = a.transfers - b.transfers,
+        .dropped_transfers = a.dropped_transfers - b.dropped_transfers,
+        .sweeps = a.sweeps - b.sweeps,
+        .missed_tunings = a.missed_tunings - b.missed_tunings,
+        .invalid_blocks = a.invalid_blocks - b.invalid_blocks,
+        .busy = a.busy - b.busy,
+    };
+}
+
 ProcessingThread::ProcessingThread(SpectrumConsumer& consumer)
     : consumer_(consumer), ring_(RING_TRANSFERS), thread_([this] { run(); }) {}
 

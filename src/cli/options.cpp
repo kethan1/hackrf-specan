@@ -1,0 +1,193 @@
+#include "cli/options.hpp"
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <string>
+
+#include "core/text/frequency_text.hpp"
+
+namespace specan::cli {
+namespace {
+
+template <typename T> struct Choice {
+    std::string_view name;
+    T value;
+};
+
+constexpr std::array WINDOWS{
+    Choice{"hann", WindowType::hann},
+    Choice{"blackman-harris", WindowType::blackman_harris},
+    Choice{"flat-top", WindowType::flat_top},
+    Choice{"rectangular", WindowType::rectangular},
+};
+constexpr std::array DETECTORS{
+    Choice{"average", Detector::average},
+    Choice{"peak", Detector::peak},
+};
+
+// Walks over the arguments and complains about values that are missing or malformed.
+class ArgumentReader {
+  public:
+    explicit ArgumentReader(std::span<const char* const> arguments) : remaining_(arguments) {}
+
+    bool next() {
+        if (remaining_.empty()) {
+            return false;
+        }
+        name_ = take();
+        return true;
+    }
+
+    [[nodiscard]] bool is(std::string_view short_name, std::string_view long_name) const {
+        return name_ == short_name || name_ == long_name;
+    }
+
+    [[nodiscard]] std::string_view value() {
+        if (remaining_.empty()) {
+            throw UsageError(std::string(name_) + " needs a value");
+        }
+        return take();
+    }
+
+    template <typename T> [[nodiscard]] T number() {
+        const std::string_view text = value();
+        T result{};
+        const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), result);
+        if (error != std::errc() || end != text.data() + text.size()) {
+            reject(text);
+        }
+        return result;
+    }
+
+    [[nodiscard]] double frequency(double default_unit_hz) {
+        return to_frequency(value(), default_unit_hz);
+    }
+
+    [[nodiscard]] FrequencyRange range() {
+        const std::string_view text = value();
+        const std::size_t separator = text.find(':');
+        if (separator == std::string_view::npos) {
+            reject(text);
+        }
+        return {static_cast<std::uint64_t>(to_frequency(text.substr(0, separator), 1e6)),
+                static_cast<std::uint64_t>(to_frequency(text.substr(separator + 1), 1e6))};
+    }
+
+    template <typename T, std::size_t N>
+    [[nodiscard]] T choice(const std::array<Choice<T>, N>& choices) {
+        const std::string_view text = value();
+        const auto found = std::ranges::find(choices, text, &Choice<T>::name);
+        if (found == choices.end()) {
+            reject(text);
+        }
+        return found->value;
+    }
+
+    [[noreturn]] void reject_name() const {
+        throw UsageError("unknown option " + std::string(name_));
+    }
+
+  private:
+    std::string_view take() {
+        const std::string_view argument = remaining_.front();
+        remaining_ = remaining_.subspan(1);
+        return argument;
+    }
+
+    [[nodiscard]] double to_frequency(std::string_view text, double default_unit_hz) const {
+        const std::optional<double> result = parse_frequency(text, default_unit_hz);
+        if (!result) {
+            reject(text);
+        }
+        return *result;
+    }
+
+    [[noreturn]] void reject(std::string_view text) const {
+        throw UsageError("\"" + std::string(text) + "\" is not a valid value for " +
+                         std::string(name_));
+    }
+
+    std::span<const char* const> remaining_;
+    std::string_view name_;
+};
+
+} // namespace
+
+Options parse_options(std::span<const char* const> arguments) {
+    Options options;
+    std::vector<FrequencyRange> ranges;
+
+    ArgumentReader reader(arguments);
+    while (reader.next()) {
+        if (reader.is("-f", "--range")) {
+            ranges.push_back(reader.range());
+        } else if (reader.is("-w", "--bin-width")) {
+            options.sweep.bin_width_hz = reader.frequency(1.0);
+        } else if (reader.is("-d", "--dwell")) {
+            options.sweep.dwell_blocks = reader.number<std::uint32_t>();
+        } else if (reader.is("", "--window")) {
+            options.sweep.window = reader.choice(WINDOWS);
+        } else if (reader.is("", "--detector")) {
+            options.sweep.detector = reader.choice(DETECTORS);
+        } else if (reader.is("", "--fast")) {
+            options.sweep.style = SweepStyle::fast;
+        } else if (reader.is("", "--no-realtime")) {
+            options.sweep.prefer_realtime = false;
+        } else if (reader.is("-l", "--lna")) {
+            options.gain.lna_db = reader.number<int>();
+        } else if (reader.is("-g", "--vga")) {
+            options.gain.vga_db = reader.number<int>();
+        } else if (reader.is("-a", "--amp")) {
+            options.gain.amp = true;
+        } else if (reader.is("-p", "--antenna-power")) {
+            options.gain.antenna_power = true;
+        } else if (reader.is("-n", "--sweeps")) {
+            options.sweep_limit = reader.number<std::uint64_t>();
+        } else if (reader.is("-t", "--time")) {
+            options.time_limit_seconds = reader.number<double>();
+        } else if (reader.is("", "--stats")) {
+            options.print_spectrum = false;
+        } else if (reader.is("", "--simulate")) {
+            options.simulate = true;
+        } else if (reader.is("-h", "--help")) {
+            options.show_help = true;
+        } else {
+            reader.reject_name();
+        }
+    }
+
+    if (!ranges.empty()) {
+        options.sweep.ranges = std::move(ranges);
+    }
+    return options;
+}
+
+std::string_view usage() {
+    return R"(Usage: specan-cli [options]
+
+Sweeps with a HackRF and prints the spectrum in the format of hackrf_sweep.
+
+  -f, --range START:STOP   Range in MHz, or with a unit: 2.4G:2.5G. Repeatable.
+  -w, --bin-width WIDTH    Bin width in Hz, or with a unit: 100k.
+  -d, --dwell BLOCKS       Blocks of 8192 samples to combine per tuning.
+      --window NAME        hann, blackman-harris, flat-top or rectangular.
+      --detector NAME      average or peak.
+      --fast               Sweep 1.5 times faster, with artefacts at the centre
+                           of each tuning.
+      --no-realtime        Sweep even if the range fits into one tuning.
+
+  -l, --lna DB             0 to 40 in steps of 8.
+  -g, --vga DB             0 to 62 in steps of 2.
+  -a, --amp                Switch on the 14 dB amplifier.
+  -p, --antenna-power      Power the antenna port.
+
+  -n, --sweeps COUNT       Stop after this many sweeps.
+  -t, --time SECONDS       Stop after this time.
+      --stats              Print performance figures instead of the spectrum.
+      --simulate           Use a simulated HackRF.
+  -h, --help
+)";
+}
+
+} // namespace specan::cli

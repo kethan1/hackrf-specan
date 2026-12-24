@@ -25,6 +25,7 @@ pkg_check_modules(FFTW3F REQUIRED IMPORTED_TARGET fftw3f)
 add_subdirectory(src/core)
 add_subdirectory(src/device)
 add_subdirectory(src/engine)
+add_subdirectory(src/cli)
 
 if (SPECAN_BUILD_GUI)
   add_subdirectory(libs)
