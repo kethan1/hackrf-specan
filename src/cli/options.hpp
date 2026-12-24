@@ -4,7 +4,6 @@
 #include <optional>
 #include <span>
 #include <stdexcept>
-#include <string_view>
 
 #include "core/plan/sweep_config.hpp"
 #include "device/gain_settings.hpp"
@@ -27,6 +26,6 @@ class UsageError : public std::invalid_argument {
 };
 
 [[nodiscard]] Options parse_options(std::span<const char* const> arguments);
-[[nodiscard]] std::string_view usage();
+[[nodiscard]] const char* usage();
 
 } // namespace specan::cli

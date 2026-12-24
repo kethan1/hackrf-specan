@@ -84,6 +84,24 @@ TEST_CASE("a new plan starts from scratch", "[pipeline]") {
     CHECK_THAT(trace(*frame, TraceKind::max_hold)[0], WithinAbs(-30.0, 0.01));
 }
 
+TEST_CASE("an interruption keeps what was measured before", "[pipeline]") {
+    const auto plan = test::coarse_plan();
+    DisplayPipeline pipeline;
+    pipeline.apply({.viewport = {}, .traces = {true, false, true, false}});
+    pipeline.flush();
+    pipeline.begin(plan);
+    sweep(pipeline, std::vector<float>(80, 1.0F));
+
+    pipeline.begin(plan);
+    pipeline.apply({.viewport = {.columns = 80}, .traces = {true, false, true, false}});
+    sweep(pipeline, std::vector<float>(80, 1e-3F));
+
+    const DisplayFrame* frame = pipeline.take_frame();
+    REQUIRE(frame != nullptr);
+    CHECK_THAT(trace(*frame, TraceKind::live)[0], WithinAbs(-30.0, 0.01));
+    CHECK_THAT(trace(*frame, TraceKind::max_hold)[0], WithinAbs(0.0, 0.01));
+}
+
 TEST_CASE("frames survive being read while others are written", "[pipeline]") {
     const auto plan = test::coarse_plan();
     DisplayPipeline pipeline;

@@ -13,6 +13,7 @@ class SpectrumConsumer {
   public:
     virtual ~SpectrumConsumer() = default;
 
+    // The plan is the same as before if the stream was only interrupted.
     virtual void begin(std::shared_ptr<const SweepPlan> plan) = 0;
 
     // New values for consecutive bins, as linear power relative to full scale.

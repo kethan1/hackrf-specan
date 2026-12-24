@@ -34,6 +34,9 @@ const DisplayFrame* DisplayPipeline::take_frame() noexcept {
 }
 
 void DisplayPipeline::begin(std::shared_ptr<const SweepPlan> plan) {
+    if (plan == plan_) {
+        return;
+    }
     plan_ = std::move(plan);
     traces_.resize(plan_->bin_count);
     waterfall_.resize(plan_->bin_count);

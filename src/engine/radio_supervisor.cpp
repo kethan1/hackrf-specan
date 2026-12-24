@@ -149,11 +149,11 @@ void RadioSupervisor::check_stream(const std::shared_ptr<const SweepPlan>& plan)
 void RadioSupervisor::set_status(EngineState state, std::string message) {
     {
         const std::lock_guard lock(mutex_);
-        EngineStatus status{state, std::move(message), status_.radio};
-        if (status == status_) {
+        if (state == status_.state && message == status_.message) {
             return;
         }
-        status_ = std::move(status);
+        status_.state = state;
+        status_.message = std::move(message);
     }
     if (on_status_change_) {
         on_status_change_();

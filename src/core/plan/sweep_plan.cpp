@@ -244,6 +244,16 @@ std::uint32_t SweepPlan::bin_at(double frequency_hz) const noexcept {
     return nearest;
 }
 
+bool SweepPlan::covers_same_bands(const SweepPlan& other) const noexcept {
+    const double tolerance = bin_width_hz + other.bin_width_hz;
+    return std::ranges::equal(bands, other.bands, [&](const Band& a, const Band& b) {
+        const double a_width = a.bin_count * bin_width_hz;
+        const double b_width = b.bin_count * other.bin_width_hz;
+        return std::abs(a.start_hz - b.start_hz) <= tolerance &&
+               std::abs(a_width - b_width) <= tolerance;
+    });
+}
+
 double achievable_bin_width(double bin_width_hz, bool realtime) {
     return double{radio::SAMPLE_RATE_HZ} /
            choose_fft_size(bin_width_hz, realtime ? MAX_REALTIME_FFT : MAX_SWEEP_FFT);

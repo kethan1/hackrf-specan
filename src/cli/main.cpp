@@ -3,7 +3,9 @@
 #include <csignal>
 #include <cstdio>
 #include <exception>
+#include <stdexcept>
 #include <thread>
+#include <utility>
 
 #include "cli/csv_writer.hpp"
 #include "cli/options.hpp"
@@ -69,15 +71,6 @@ void print_stats(const ProcessingStats& stats, Seconds elapsed) {
                  static_cast<unsigned long long>(stats.invalid_blocks));
 }
 
-void report(const EngineStatus& status) {
-    if (status.state == EngineState::searching) {
-        std::fprintf(stderr, "%s\n", status.message.c_str());
-    } else if (status.state == EngineState::running && status.radio) {
-        std::fprintf(stderr, "%s, firmware %s\n", status.radio->model.c_str(),
-                     status.radio->firmware.c_str());
-    }
-}
-
 int run(const Options& options) {
     SweepPrinter printer(options);
     Engine engine(options.simulate ? RadioFactory([] { return make_simulated_radio(); })
@@ -94,13 +87,15 @@ int run(const Options& options) {
     while (!interrupted && !printer.is_done()) {
         std::this_thread::sleep_for(10ms);
 
-        if (EngineStatus current = engine.status(); !(current == status)) {
-            if (current.state == EngineState::running) {
-                start = std::chrono::steady_clock::now();
-                stats_at_start = engine.stats();
-            }
-            status = std::move(current);
-            report(status);
+        const EngineState previous_state = std::exchange(status, engine.status()).state;
+        if (status.state == EngineState::searching) {
+            throw std::runtime_error(status.message);
+        }
+        if (status.state == EngineState::running && previous_state != EngineState::running) {
+            start = std::chrono::steady_clock::now();
+            stats_at_start = engine.stats();
+            std::fprintf(stderr, "%s, firmware %s\n", status.radio->model.c_str(),
+                         status.radio->firmware.c_str());
         }
         if (status.state == EngineState::running && options.time_limit_seconds &&
             std::chrono::steady_clock::now() - start > Seconds(*options.time_limit_seconds)) {
@@ -127,7 +122,7 @@ int main(int argc, char* argv[]) {
         const cli::Options options =
             cli::parse_options(std::span(argv, static_cast<std::size_t>(argc)).subspan(1));
         if (options.show_help) {
-            std::fputs(cli::usage().data(), stdout);
+            std::fputs(cli::usage(), stdout);
             return 0;
         }
         return cli::run(options);

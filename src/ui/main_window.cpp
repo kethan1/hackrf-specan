@@ -208,10 +208,16 @@ void MainWindow::show_statistics() {
 
 void MainWindow::configure(const SweepConfig& config) {
     try {
+        const auto previous_plan = session_.engine().plan();
         session_.configure(config);
         settings_.sweep = config;
-        sweep_panel_->show_plan(*session_.engine().plan());
-        view_.reset();
+
+        const auto plan = session_.engine().plan();
+        sweep_panel_->show_plan(*plan);
+        hold_->setChecked(false);
+        if (previous_plan && !plan->covers_same_bands(*previous_plan)) {
+            view_.reset();
+        }
     } catch (const PlanError& error) {
         sweep_panel_->show_error(QString::fromStdString(error.what()));
     }

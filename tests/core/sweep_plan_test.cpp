@@ -162,6 +162,18 @@ TEST_CASE("frequencies map back to their bins", "[plan]") {
     CHECK(plan.bin_at(130e6) == plan.bands[1].first_bin - 1);
 }
 
+TEST_CASE("plans know whether they cover the same spectrum", "[plan]") {
+    SweepConfig config = sweep_of({{100 * MHZ, 120 * MHZ}, {900 * MHZ, 920 * MHZ}});
+    const SweepPlan plan = make_sweep_plan(config);
+
+    config.bin_width_hz = 2'500;
+    CHECK(plan.covers_same_bands(make_sweep_plan(config)));
+    config.ranges[1].stop_hz += 40 * MHZ;
+    CHECK_FALSE(plan.covers_same_bands(make_sweep_plan(config)));
+    config.ranges.pop_back();
+    CHECK_FALSE(plan.covers_same_bands(make_sweep_plan(config)));
+}
+
 TEST_CASE("impossible requests are refused", "[plan]") {
     CHECK_THROWS_AS(make_sweep_plan(sweep_of({})), PlanError);
     CHECK_THROWS_AS(make_sweep_plan(sweep_of({{200 * MHZ, 100 * MHZ}})), PlanError);

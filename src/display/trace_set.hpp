@@ -8,7 +8,7 @@
 
 namespace specan {
 
-enum class TraceKind : std::uint8_t {
+enum class TraceKind {
     live,
     average,
     max_hold,

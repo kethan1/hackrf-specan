@@ -30,11 +30,6 @@ struct EngineStatus {
     EngineState state = EngineState::stopped;
     std::string message;
     std::optional<RadioInfo> radio;
-
-    friend bool operator==(const EngineStatus& a, const EngineStatus& b) {
-        return a.state == b.state && a.message == b.message &&
-               a.radio.has_value() == b.radio.has_value();
-    }
 };
 
 // Drives the radio towards the latest request from a thread of its own, since the hardware may take

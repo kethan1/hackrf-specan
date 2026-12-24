@@ -4,6 +4,7 @@
 #include <array>
 #include <charconv>
 #include <string>
+#include <string_view>
 
 #include "core/text/frequency_text.hpp"
 
@@ -163,7 +164,7 @@ Options parse_options(std::span<const char* const> arguments) {
     return options;
 }
 
-std::string_view usage() {
+const char* usage() {
     return R"(Usage: specan-cli [options]
 
 Sweeps with a HackRF and prints the spectrum in the format of hackrf_sweep.

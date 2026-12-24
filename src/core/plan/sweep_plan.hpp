@@ -73,6 +73,8 @@ struct SweepPlan {
     [[nodiscard]] double frequency_at(double bin) const noexcept;
     // The bin nearest to a frequency, clamped to the closest band.
     [[nodiscard]] std::uint32_t bin_at(double frequency_hz) const noexcept;
+    // Whether both plans cover the same spectrum, if only with different bins.
+    [[nodiscard]] bool covers_same_bands(const SweepPlan& other) const noexcept;
 };
 
 // The width in Hz of the bins that a request for `bin_width_hz` leads to.
