@@ -12,7 +12,7 @@ class SpectrumCanvas final : public ShaderCanvas {
   public:
     explicit SpectrumCanvas(QWidget* parent = nullptr);
 
-    // The frame has to stay valid until the next call.
+    // The frame has to stay valid until the next call. Null shows nothing.
     void set_frame(const DisplayFrame* frame);
     void set_levels(const LevelRange& levels);
 

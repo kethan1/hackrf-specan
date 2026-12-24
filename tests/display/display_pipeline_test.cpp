@@ -102,6 +102,24 @@ TEST_CASE("an interruption keeps what was measured before", "[pipeline]") {
     CHECK_THAT(trace(*frame, TraceKind::max_hold)[0], WithinAbs(0.0, 0.01));
 }
 
+TEST_CASE("new settings apply to everything after the next beginning", "[pipeline]") {
+    const auto layout = test::coarse_plan({90});
+    std::vector<float> power(layout->bin_count, 1e-7F);
+    const std::uint32_t harmonic = layout->bin_at(100e6);
+    power[harmonic] = 1e-3F;
+
+    DisplayPipeline pipeline;
+    const auto level_with = [&](bool reject_spurs) {
+        pipeline.apply({.viewport = {.columns = layout->bin_count}, .reject_spurs = reject_spurs});
+        pipeline.begin(std::make_shared<const SpectrumLayout>(*layout));
+        sweep(pipeline, power);
+        return trace(*pipeline.take_frame(), TraceKind::live)[harmonic];
+    };
+    CHECK_THAT(level_with(false), WithinAbs(-30.0, 0.01));
+    CHECK_THAT(level_with(true), WithinAbs(-70.0, 0.01));
+    CHECK_THAT(level_with(false), WithinAbs(-30.0, 0.01));
+}
+
 TEST_CASE("frames survive being read while others are written", "[pipeline]") {
     const auto plan = test::coarse_plan();
     DisplayPipeline pipeline;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QCheckBox>
 #include <QGroupBox>
 #include <QLabel>
 
@@ -18,6 +19,9 @@ class SweepPanel final : public QGroupBox {
 
     void set_ranges(std::vector<FrequencyRange> ranges);
 
+    // Without a radio, only what also applies to recordings can be changed.
+    void set_radio_available(bool available);
+
     // The outcome of the last change.
     void show_plan(const SweepPlan& plan);
     void show_error(const QString& message);
@@ -30,6 +34,7 @@ class SweepPanel final : public QGroupBox {
 
     SweepConfig config_;
     RangeList* ranges_;
+    QCheckBox* reject_spurs_;
     QLabel* summary_;
 };
 

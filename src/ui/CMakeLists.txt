@@ -13,6 +13,7 @@ add_library(specan-ui STATIC
   panels/gain_panel.cpp
   panels/range_list.cpp
   panels/sweep_panel.cpp
+  plot/playback_bar.cpp
   plot/plot_overlay.cpp
   plot/spectrum_plot.cpp
   plot/view_state.cpp
@@ -24,7 +25,7 @@ add_library(specan-ui STATIC
 specan_configure_target(specan-ui)
 set_target_properties(specan-ui PROPERTIES AUTOMOC ON)
 target_link_libraries(specan-ui
-  PUBLIC specan-display specan-engine Qt6::Widgets
+  PUBLIC specan-display specan-engine specan-recording Qt6::Widgets
   PRIVATE Qt6::GuiPrivate
 )
 

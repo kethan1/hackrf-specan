@@ -55,7 +55,7 @@ class DisplayPipeline final : public SpectrumConsumer {
     // `on_frame` runs on the thread that delivers the updates.
     explicit DisplayPipeline(std::function<void()> on_frame = {});
 
-    // Takes effect at the next flush().
+    // Takes effect at the next begin() or flush(). The latter then always publishes a frame.
     void apply(const DisplaySettings& settings);
     void restart_traces();
 

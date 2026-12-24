@@ -34,6 +34,7 @@ const DisplayFrame* DisplayPipeline::take_frame() noexcept {
 }
 
 void DisplayPipeline::begin(std::shared_ptr<const SpectrumLayout> layout) {
+    adopt_settings();
     if (layout == layout_) {
         return;
     }
@@ -95,7 +96,7 @@ void DisplayPipeline::adopt_settings() {
         traces_.restart();
         redraw();
     }
-    if (!settings || *settings == settings_) {
+    if (!settings) {
         return;
     }
     const bool same_view =
@@ -111,9 +112,7 @@ void DisplayPipeline::adopt_settings() {
     traces_.set_average_length(settings_.average_length);
     waterfall_.set_interval(std::chrono::duration_cast<WaterfallHistory::Clock::duration>(
         std::chrono::duration<double>(1.0 / settings_.waterfall_rows_per_second)));
-    if (!same_view) {
-        rebuild_view();
-    }
+    same_view ? redraw() : rebuild_view();
 }
 
 void DisplayPipeline::reset_spur_filter() {

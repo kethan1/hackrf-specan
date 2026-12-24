@@ -30,6 +30,11 @@ WaterfallCanvas::WaterfallCanvas(QWidget* parent)
 
 void WaterfallCanvas::set_frame(const DisplayFrame* frame) {
     frame_ = frame;
+    if (frame == nullptr) {
+        // The next frame may come from another source, whose rows are counted separately.
+        uploaded_generation_ = 0;
+        uploaded_rows_ = 0;
+    }
     update();
 }
 

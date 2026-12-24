@@ -89,7 +89,7 @@ QString format_duration(double seconds) {
 
 SweepPanel::SweepPanel(const SweepConfig& config, QWidget* parent)
     : QGroupBox(tr("Frequency"), parent), config_(config), ranges_(new RangeList(config.ranges)),
-      summary_(new QLabel) {
+      reject_spurs_(new QCheckBox(tr("Reject spurs"))), summary_(new QLabel) {
     const auto notify = [this] { emit config_changed(config_); };
 
     auto* form = new QFormLayout(this);
@@ -115,16 +115,16 @@ SweepPanel::SweepPanel(const SweepConfig& config, QWidget* parent)
                          "higher. That is a narrow spot every 15 MHz."));
     form->addRow(tr("Sweep"), style);
 
-    auto* reject_spurs = new QCheckBox(tr("Reject spurs"));
-    reject_spurs->setToolTip(tr("Removes carriers that the HackRF produces by itself. Real "
-                                "transmissions that are both very short and very narrow can "
-                                "disappear too."));
-    reject_spurs->setChecked(config_.reject_spurs);
-    connect(reject_spurs, &QCheckBox::toggled, this, [this, notify](bool checked) {
+    reject_spurs_->setToolTip(
+        tr("Removes carriers that the HackRF produces by itself. Real transmissions that are both "
+           "very short and very narrow can disappear too. Recordings that were made without it "
+           "only lose the harmonics of the clock."));
+    reject_spurs_->setChecked(config_.reject_spurs);
+    connect(reject_spurs_, &QCheckBox::toggled, this, [this, notify](bool checked) {
         config_.reject_spurs = checked;
         notify();
     });
-    form->addRow(reject_spurs);
+    form->addRow(reject_spurs_);
 
     auto* realtime = new QCheckBox(tr("Real time up to 15 MHz"));
     realtime->setToolTip(tr("Receives a single narrow range without gaps instead of sweeping it."));
@@ -171,6 +171,12 @@ QWidget* SweepPanel::make_range_buttons() {
 
 void SweepPanel::set_ranges(std::vector<FrequencyRange> ranges) {
     ranges_->set_ranges(std::move(ranges));
+}
+
+void SweepPanel::set_radio_available(bool available) {
+    for (auto* child : findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) {
+        child->setEnabled(available || child == reject_spurs_);
+    }
 }
 
 void SweepPanel::show_plan(const SweepPlan& plan) {

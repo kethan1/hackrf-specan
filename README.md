@@ -7,6 +7,8 @@ A native spectrum analyzer for the [HackRF One](https://greatscottgadgets.com/ha
 - Averages every sample the HackRF delivers, not one FFT per tuning
 - Live, average, max hold and min hold traces, waterfall, zoom, peak labels
 - Several frequency ranges side by side
+- Rejects most of the carriers that the HackRF produces by itself
+- Records at full resolution and plays back with seeking
 - `specan-cli` for sweeping without a GUI
 
 ## Building
@@ -38,6 +40,8 @@ ctest --test-dir build
 
 Both take `--simulate` to run without a HackRF.
 
+Recordings go to `HackRF Specan` in your documents folder. Open one from the toolbar, with `hackrf-specan FILE`, or with `specan-cli --play FILE`.
+
 Scroll to zoom, drag to pan, and double-click to see everything again.
 
 If you have no permission to use the HackRF, install the udev rules (`sudo apt install libhackrf0`) and plug it in again.
@@ -51,8 +55,9 @@ Each layer only uses the ones below it.
 | `src/ui`, `src/cli` | The two programs |
 | `src/engine` | Threads, radio supervision |
 | `src/display` | Traces, waterfall and axes, reduced to pixels |
+| `src/recording` | Recording files and their playback |
 | `src/device` | HackRF and simulated radio |
-| `src/core` | Sweep planning and signal processing |
+| `src/core` | Sweep planning, signal processing, spur rejection |
 
 Run `./format.sh` before you commit.
 

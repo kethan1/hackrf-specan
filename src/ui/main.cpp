@@ -23,6 +23,8 @@ int main(int argc, char* argv[]) {
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addOption(simulate);
+    parser.addPositionalArgument(
+        "recording", QCoreApplication::translate("main", "Recording to open."), "[recording]");
     parser.process(app);
 
     const RadioFactory open_radio = parser.isSet(simulate)
@@ -33,6 +35,9 @@ int main(int argc, char* argv[]) {
     ui::MainWindow window(open_radio, ui::load_settings(store));
     window.resize(1280, 800);
     window.showMaximized();
+    if (!parser.positionalArguments().isEmpty()) {
+        window.open_recording(parser.positionalArguments().first());
+    }
 
     const int result = QApplication::exec();
     ui::save_settings(store, window.settings());

@@ -57,6 +57,14 @@ int SpectrumPlot::column_count() const {
 void SpectrumPlot::set_frame(const DisplayFrame* frame) {
     frame_ = frame;
     canvas_->set_frame(frame);
+    if (frame == nullptr) {
+        axis_.reset();
+        axis_layout_.reset();
+        peaks_.clear();
+        update();
+        overlay_->update();
+        return;
+    }
 
     if (axis_layout_ != frame->layout || !(axis_viewport_ == frame->viewport)) {
         axis_layout_ = frame->layout;
