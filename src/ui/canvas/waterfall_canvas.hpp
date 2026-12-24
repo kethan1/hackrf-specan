@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QColor>
 #include <cstdint>
 
 #include "display/display_pipeline.hpp"
@@ -34,6 +35,7 @@ class WaterfallCanvas final : public ShaderCanvas {
     std::uint64_t uploaded_rows_ = 0;
     std::uint64_t uploaded_generation_ = 0;
     bool palette_is_uploaded_ = false;
+    QColor background_;
 };
 
 } // namespace specan::ui

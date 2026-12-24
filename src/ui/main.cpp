@@ -4,7 +4,7 @@
 #include "device/hackrf_radio.hpp"
 #include "device/simulated_radio.hpp"
 #include "ui/main_window.hpp"
-#include "ui/theme.hpp"
+#include "ui/theme/theme.hpp"
 
 int main(int argc, char* argv[]) {
     using namespace specan;

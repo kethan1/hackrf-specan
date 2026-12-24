@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <array>
 
-#include "ui/canvas/palette.hpp"
+#include "ui/theme/colors.hpp"
 
 namespace specan::ui {
 namespace {
@@ -58,7 +58,7 @@ void SpectrumCanvas::prepare(QRhiResourceUpdateBatch& updates) {
 
     const QSize size = renderTarget()->pixelSize();
     Uniforms uniforms{
-        .background = to_vector(colors::PLOT_BACKGROUND),
+        .background = to_vector(colors::PLOT),
         .colors = {},
         .size = {static_cast<float>(size.width()), static_cast<float>(size.height())},
         .bottom_db = static_cast<float>(levels_.bottom_db),

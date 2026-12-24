@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "core/text/frequency_text.hpp"
+#include "ui/theme/theme.hpp"
 
 namespace specan::ui {
 namespace {
@@ -14,6 +15,7 @@ constexpr double HIGHEST_HZ = 100e9;
 FrequencyEdit::FrequencyEdit(std::uint64_t frequency_hz, QWidget* parent)
     : QLineEdit(parent), frequency_hz_(frequency_hz) {
     setAlignment(Qt::AlignRight);
+    setFont(figure_font());
     setToolTip(tr("In MHz, or with a unit: 2.4G, 433.92M, 500k"));
     show_frequency();
     connect(this, &QLineEdit::editingFinished, this, &FrequencyEdit::accept_text);

@@ -8,6 +8,9 @@
 #include <chrono>
 
 #include "recording/player.hpp"
+#include "ui/theme/colors.hpp"
+#include "ui/theme/icons.hpp"
+#include "ui/theme/theme.hpp"
 
 namespace specan::ui {
 namespace {
@@ -57,7 +60,10 @@ PlaybackBar::PlaybackBar(QWidget* parent)
     auto* close = new QPushButton(tr("Close recording"));
     connect(close, &QPushButton::clicked, this, &PlaybackBar::close_requested);
 
+    time_->setFont(figure_font());
     auto* layout = new QHBoxLayout(this);
+    layout->setContentsMargins(16, 8, 16, 8);
+    layout->setSpacing(8);
     layout->addWidget(play_);
     layout->addWidget(position_, 1);
     layout->addWidget(time_);
@@ -106,6 +112,7 @@ void PlaybackBar::show_state() {
         position_->setValue(static_cast<int>(position.count()));
     }
     play_->setText(state.is_playing ? tr("Pause") : tr("Play"));
+    play_->setIcon(make_icon(state.is_playing ? Icon::hold : Icon::run, colors::TEXT));
     time_->setText(state.error.empty() ? clock_text(position) + " / " + clock_text(length)
                                        : QString::fromStdString(state.error));
 }

@@ -2,31 +2,28 @@
 
 #include <QCheckBox>
 #include <QComboBox>
-#include <QFormLayout>
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <cmath>
 
+#include "ui/theme/colors.hpp"
+#include "ui/theme/icons.hpp"
+
 namespace specan::ui {
 namespace {
 
 constexpr int SMALLEST_LEVEL_SPAN_DB = 10;
 
-QPixmap color_swatch(const QColor& color) {
-    QPixmap pixmap(10, 10);
-    pixmap.fill(color);
-    return pixmap;
-}
-
 } // namespace
 
 DisplayPanel::DisplayPanel(Settings& settings, QWidget* parent)
-    : QGroupBox(tr("Display"), parent), settings_(settings) {
-    auto* form = new QFormLayout(this);
-    form->addRow(make_traces());
+    : Section(tr("Display"), parent), settings_(settings) {
+    add_row(make_trace_switch(TraceKind::live, tr("Live")),
+            make_trace_switch(TraceKind::average, tr("Average")));
+    add_row(make_trace_switch(TraceKind::max_hold, tr("Max hold")),
+            make_trace_switch(TraceKind::min_hold, tr("Min hold")));
 
     auto* average = new QSpinBox;
     average->setRange(1, 10'000);
@@ -36,17 +33,12 @@ DisplayPanel::DisplayPanel(Settings& settings, QWidget* parent)
         settings_.average_length = static_cast<std::uint32_t>(sweeps);
         emit settings_changed();
     });
-    form->addRow(tr("Average over"), average);
+    auto* restart = new QPushButton(tr("Restart"));
+    restart->setToolTip(tr("Starts averages and holds over"));
+    connect(restart, &QPushButton::clicked, this, &DisplayPanel::restart_requested);
+    add_row(tr("Average over"), join({average, restart}));
 
-    auto* peaks = new QCheckBox(tr("Label peaks"));
-    peaks->setChecked(settings_.show_peaks);
-    connect(peaks, &QCheckBox::toggled, this, [this](bool checked) {
-        settings_.show_peaks = checked;
-        emit settings_changed();
-    });
-    form->addRow(peaks);
-
-    form->addRow(tr("Levels"), make_levels());
+    add_row(tr("Levels, dB"), make_levels());
 
     auto* palette = new QComboBox;
     for (const Palette choice : PALETTES) {
@@ -57,8 +49,6 @@ DisplayPanel::DisplayPanel(Settings& settings, QWidget* parent)
         settings_.palette = PALETTES[static_cast<std::size_t>(index)];
         emit settings_changed();
     });
-    form->addRow(tr("Colors"), palette);
-
     auto* speed = new QSpinBox;
     speed->setRange(1, 60);
     speed->setSuffix(tr(" rows/s"));
@@ -67,30 +57,27 @@ DisplayPanel::DisplayPanel(Settings& settings, QWidget* parent)
         settings_.waterfall_rows_per_second = rows;
         emit settings_changed();
     });
-    form->addRow(tr("Waterfall"), speed);
+    add_row(tr("Waterfall"), join({palette, speed}));
+
+    auto* peaks = new QCheckBox(tr("Label peaks"));
+    peaks->setChecked(settings_.show_peaks);
+    connect(peaks, &QCheckBox::toggled, this, [this](bool checked) {
+        settings_.show_peaks = checked;
+        emit settings_changed();
+    });
+    add_row(peaks);
 }
 
-QWidget* DisplayPanel::make_traces() {
-    auto* traces = new QWidget;
-    auto* grid = new QGridLayout(traces);
-    grid->setContentsMargins(0, 0, 0, 0);
-
-    const std::array names{tr("Live"), tr("Average"), tr("Max hold"), tr("Min hold")};
-    for (std::size_t n = 0; n < TRACE_KINDS; ++n) {
-        auto* box = new QCheckBox(names[n]);
-        box->setIcon(color_swatch(colors::trace(static_cast<TraceKind>(n))));
-        box->setChecked(settings_.traces[n]);
-        connect(box, &QCheckBox::toggled, this, [this, n](bool checked) {
-            settings_.traces[n] = checked;
-            emit settings_changed();
-        });
-        grid->addWidget(box, static_cast<int>(n / 2), static_cast<int>(n % 2));
-    }
-
-    auto* restart = new QPushButton(tr("Restart averages and holds"));
-    connect(restart, &QPushButton::clicked, this, &DisplayPanel::restart_requested);
-    grid->addWidget(restart, 2, 0, 1, 2);
-    return traces;
+QWidget* DisplayPanel::make_trace_switch(TraceKind kind, const QString& name) {
+    const auto index = static_cast<std::size_t>(kind);
+    auto* box = new QCheckBox(name);
+    box->setChecked(settings_.traces[index]);
+    add_swatch(*box, colors::trace(kind));
+    connect(box, &QCheckBox::toggled, this, [this, index](bool checked) {
+        settings_.traces[index] = checked;
+        emit settings_changed();
+    });
+    return box;
 }
 
 QSpinBox* DisplayPanel::make_level_box() {
@@ -116,15 +103,14 @@ QWidget* DisplayPanel::make_levels() {
     fit->setToolTip(tr("Fits the levels to the spectrum on the screen."));
     connect(fit, &QPushButton::clicked, this, &DisplayPanel::auto_scale_requested);
 
-    auto* levels = new QWidget;
-    auto* layout = new QHBoxLayout(levels);
+    auto* range = new QWidget;
+    auto* layout = new QHBoxLayout(range);
     layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(4);
     layout->addWidget(bottom_, 1);
     layout->addWidget(new QLabel(QStringLiteral("–")));
     layout->addWidget(top_, 1);
-    layout->addWidget(new QLabel(tr("dB")));
-    layout->addWidget(fit);
-    return levels;
+    return join({range, fit});
 }
 
 void DisplayPanel::set_levels(const LevelRange& levels) {

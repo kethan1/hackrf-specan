@@ -3,8 +3,8 @@
 namespace specan::ui {
 
 struct LevelRange {
-    double bottom_db = -110.0;
-    double top_db = 0.0;
+    double bottom_db = -100.0;
+    double top_db = -10.0;
 
     friend bool operator==(const LevelRange&, const LevelRange&) = default;
 };

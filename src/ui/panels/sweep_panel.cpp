@@ -2,8 +2,6 @@
 
 #include <QCheckBox>
 #include <QComboBox>
-#include <QFormLayout>
-#include <QHBoxLayout>
 #include <QPushButton>
 #include <QScrollArea>
 #include <algorithm>
@@ -67,40 +65,48 @@ Choices<std::uint32_t> dwell_choices() {
     return choices;
 }
 
-QString format_duration(double seconds) {
-    return seconds < 1.0 ? QObject::tr("%1 ms").arg(seconds * 1e3, 0, 'g', 3)
-                         : QObject::tr("%1 s").arg(seconds, 0, 'g', 3);
-}
-
 } // namespace
 
 SweepPanel::SweepPanel(const SweepConfig& config, QWidget* parent)
-    : QGroupBox(tr("Frequency"), parent), config_(config), ranges_(new RangeList(config.ranges)),
-      reject_spurs_(new QCheckBox(tr("Reject spurs"))), summary_(new QLabel) {
+    : Section(tr("Frequency"), parent), config_(config), ranges_(new RangeList(config.ranges)),
+      reject_spurs_(new QCheckBox(tr("Reject spurs"))), error_(new QLabel) {
     const auto notify = [this] { emit config_changed(config_); };
 
-    auto* form = new QFormLayout(this);
-    form->addRow(make_range_area());
-    form->addRow(make_range_buttons());
-    form->addRow(tr("Bin width"), make_choice(bin_width_choices(config_.bin_width_hz),
-                                              config_.bin_width_hz, notify));
-    form->addRow(tr("Dwell"), make_choice(dwell_choices(), config_.dwell_blocks, notify));
-    form->addRow(tr("Window"),
-                 make_choice<WindowType>({{tr("Hann"), WindowType::hann},
-                                          {tr("Blackman-Harris"), WindowType::blackman_harris},
-                                          {tr("Flat top"), WindowType::flat_top},
-                                          {tr("Rectangular"), WindowType::rectangular}},
-                                         config_.window, notify));
-    form->addRow(tr("Detector"), make_choice<Detector>({{tr("Average"), Detector::average},
-                                                        {tr("Peak"), Detector::peak}},
-                                                       config_.detector, notify));
+    auto* add = new QPushButton(tr("Add range"));
+    connect(add, &QPushButton::clicked, this, [this] {
+        std::vector<FrequencyRange> ranges = ranges_->ranges();
+        const std::uint64_t start = ranges.empty() ? 100 * MHZ : ranges.back().stop_hz + 80 * MHZ;
+        ranges.push_back({start, start + 20 * MHZ});
+        ranges_->set_ranges(std::move(ranges));
+    });
+    auto* full = new QPushButton(tr("Full range"));
+    connect(full, &QPushButton::clicked, this, [this] { ranges_->set_ranges({FULL_RANGE}); });
 
+    auto* range_area = make_range_area();
+    add_row(range_area);
+    add_row(add, full);
+
+    auto* bin_width =
+        make_choice(bin_width_choices(config_.bin_width_hz), config_.bin_width_hz, notify);
+    auto* dwell = make_choice(dwell_choices(), config_.dwell_blocks, notify);
+    auto* window = make_choice<WindowType>({{tr("Hann"), WindowType::hann},
+                                            {tr("Blackman-Harris"), WindowType::blackman_harris},
+                                            {tr("Flat top"), WindowType::flat_top},
+                                            {tr("Rectangular"), WindowType::rectangular}},
+                                           config_.window, notify);
+    auto* detector =
+        make_choice<Detector>({{tr("Average"), Detector::average}, {tr("Peak"), Detector::peak}},
+                              config_.detector, notify);
     auto* style = make_choice<SweepStyle>(
-        {{tr("Clean"), SweepStyle::clean}, {tr("Fast (1.5×)"), SweepStyle::fast}}, config_.style,
+        {{tr("Clean"), SweepStyle::clean}, {tr("Fast, 1.5×"), SweepStyle::fast}}, config_.style,
         notify);
     style->setToolTip(tr("Fast uses the center of each tuning too, where the noise is slightly "
                          "higher. That is a narrow spot every 15 MHz."));
-    form->addRow(tr("Sweep"), style);
+    add_row(tr("Bin width"), bin_width);
+    add_row(tr("Dwell"), dwell);
+    add_row(tr("Window"), window);
+    add_row(tr("Detector"), detector);
+    add_row(tr("Sweep"), style);
 
     reject_spurs_->setToolTip(
         tr("Removes carriers that the HackRF produces by itself. Real transmissions that are both "
@@ -111,20 +117,22 @@ SweepPanel::SweepPanel(const SweepConfig& config, QWidget* parent)
         config_.reject_spurs = checked;
         notify();
     });
-    form->addRow(reject_spurs_);
 
-    auto* realtime = new QCheckBox(tr("Real time up to 15 MHz"));
-    realtime->setToolTip(tr("Receives a single narrow range without gaps instead of sweeping it."));
+    auto* realtime = new QCheckBox(tr("Real time"));
+    realtime->setToolTip(tr("Receives a single range of up to 15 MHz without gaps instead of "
+                            "sweeping it."));
     realtime->setChecked(config_.prefer_realtime);
     connect(realtime, &QCheckBox::toggled, this, [this, notify](bool checked) {
         config_.prefer_realtime = checked;
         notify();
     });
-    form->addRow(realtime);
+    add_row(reject_spurs_, realtime);
 
-    summary_->setWordWrap(true);
-    form->addRow(summary_);
+    error_->setWordWrap(true);
+    error_->hide();
+    add_row(error_);
 
+    radio_controls_ = {range_area, add, full, bin_width, dwell, window, detector, style, realtime};
     connect(ranges_, &RangeList::ranges_changed, this, [this, notify] {
         config_.ranges = ranges_->ranges();
         notify();
@@ -148,47 +156,19 @@ QWidget* SweepPanel::make_range_area() {
     return area;
 }
 
-QWidget* SweepPanel::make_range_buttons() {
-    auto* full = new QPushButton(tr("Full range"));
-    connect(full, &QPushButton::clicked, this, [this] { ranges_->set_ranges({FULL_RANGE}); });
-
-    auto* add = new QPushButton(tr("Add range"));
-    connect(add, &QPushButton::clicked, this, [this] {
-        std::vector<FrequencyRange> ranges = ranges_->ranges();
-        const std::uint64_t start = ranges.empty() ? 100 * MHZ : ranges.back().stop_hz + 80 * MHZ;
-        ranges.push_back({start, start + 20 * MHZ});
-        ranges_->set_ranges(std::move(ranges));
-    });
-
-    auto* buttons = new QWidget;
-    auto* layout = new QHBoxLayout(buttons);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(add, 1);
-    layout->addWidget(full, 1);
-    return buttons;
-}
-
 void SweepPanel::set_ranges(std::vector<FrequencyRange> ranges) {
     ranges_->set_ranges(std::move(ranges));
 }
 
 void SweepPanel::set_radio_available(bool available) {
-    for (auto* child : findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) {
-        child->setEnabled(available || child == reject_spurs_);
+    for (QWidget* control : radio_controls_) {
+        control->setEnabled(available);
     }
 }
 
-void SweepPanel::show_plan(const SweepPlan& plan) {
-    const QString pace = plan.is_realtime()
-                             ? tr("Real time, no gaps")
-                             : tr("%1 per sweep").arg(format_duration(plan.sweep_seconds()));
-    summary_->setText(tr("%L1 bins of %2\n%3")
-                          .arg(plan.bin_count)
-                          .arg(QString::fromStdString(format_frequency(plan.bin_width_hz)), pace));
-}
-
 void SweepPanel::show_error(const QString& message) {
-    summary_->setText(tr("Not applied: %1").arg(message));
+    error_->setText(tr("Not applied: %1").arg(message));
+    error_->setVisible(!message.isEmpty());
 }
 
 } // namespace specan::ui

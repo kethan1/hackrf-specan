@@ -1,14 +1,14 @@
 #pragma once
 
-#include <QGroupBox>
 #include <QSpinBox>
 
+#include "ui/panels/section.hpp"
 #include "ui/settings.hpp"
 
 namespace specan::ui {
 
 // Everything that only concerns the screen: traces, levels and colors.
-class DisplayPanel final : public QGroupBox {
+class DisplayPanel final : public Section {
     Q_OBJECT
 
   public:
@@ -23,7 +23,7 @@ class DisplayPanel final : public QGroupBox {
     void auto_scale_requested();
 
   private:
-    [[nodiscard]] QWidget* make_traces();
+    [[nodiscard]] QWidget* make_trace_switch(TraceKind kind, const QString& name);
     [[nodiscard]] QWidget* make_levels();
     [[nodiscard]] QSpinBox* make_level_box();
 

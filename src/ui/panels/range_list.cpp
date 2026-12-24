@@ -7,6 +7,8 @@
 #include <utility>
 
 #include "ui/panels/frequency_edit.hpp"
+#include "ui/theme/colors.hpp"
+#include "ui/theme/icons.hpp"
 
 namespace specan::ui {
 namespace {
@@ -67,9 +69,10 @@ void RangeList::add_line(std::size_t index) {
     });
 
     auto* remove = new QToolButton;
-    remove->setText(QStringLiteral("×"));
+    remove->setIcon(make_icon(Icon::remove, colors::SECONDARY_TEXT));
+    remove->setAutoRaise(true);
     remove->setToolTip(tr("Remove this range"));
-    remove->setEnabled(ranges_.size() > 1);
+    remove->setVisible(ranges_.size() > 1);
     connect(remove, &QToolButton::clicked, this, [this, index] {
         std::vector<FrequencyRange> remaining = ranges_;
         remaining.erase(remaining.begin() + static_cast<std::ptrdiff_t>(index));

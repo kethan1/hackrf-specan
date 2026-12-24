@@ -5,18 +5,22 @@
 #include <cmath>
 #include <utility>
 
-#include "ui/canvas/palette.hpp"
+#include "core/text/frequency_text.hpp"
 #include "ui/canvas/spectrum_canvas.hpp"
 #include "ui/plot/plot_overlay.hpp"
+#include "ui/plot/plot_text.hpp"
+#include "ui/theme/colors.hpp"
+#include "ui/theme/theme.hpp"
 
 namespace specan::ui {
 namespace {
 
-constexpr int TOP_MARGIN = 8;
-constexpr int RIGHT_MARGIN = 12;
+constexpr int TOP_MARGIN = 40;
 constexpr int BOTTOM_MARGIN = 24;
 
-constexpr int LABEL_GAP = 6;
+constexpr int LABEL_GAP = 8;
+constexpr int NAME_GAP = 6;
+constexpr int READING_GAP = 16;
 constexpr int PIXELS_PER_LEVEL_TICK = 36;
 constexpr int PIXELS_PER_FREQUENCY_TICK = 100;
 
@@ -26,17 +30,25 @@ constexpr double RANGE_RESOLUTION_HZ = 1e6;
 // Readouts that change with every frame cannot be read.
 constexpr qint64 PEAK_INTERVAL_MS = 250;
 
-// Enough decimals to tell apart frequencies that are `resolution_hz` from each other.
-QString frequency_label(double frequency_hz, double resolution_hz) {
-    const bool is_giga = frequency_hz >= 1e9;
-    const double unit = is_giga ? 1e9 : 1e6;
-    const int decimals =
-        std::clamp(static_cast<int>(std::ceil(std::log10(unit / resolution_hz) - 0.01)), 0, 9);
-    return QString::number(frequency_hz / unit, 'f', decimals) + (is_giga ? " GHz" : " MHz");
+// Two peaks closer than this are the same one, seen again.
+constexpr double PEAK_TOLERANCE = 0.005;
+
+QString to_text(std::string_view text) {
+    return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
 }
 
-QString level_label(double level_db) {
-    return QString("%1 dB").arg(level_db, 0, 'f', 1);
+QString trace_name(TraceKind kind) {
+    switch (kind) {
+    case TraceKind::average:
+        return SpectrumPlot::tr("Average");
+    case TraceKind::max_hold:
+        return SpectrumPlot::tr("Max");
+    case TraceKind::min_hold:
+        return SpectrumPlot::tr("Min");
+    case TraceKind::live:
+        break;
+    }
+    return SpectrumPlot::tr("Live");
 }
 
 } // namespace
@@ -73,12 +85,37 @@ void SpectrumPlot::set_frame(const DisplayFrame* frame) {
         axis_layout_ = frame->layout;
         axis_viewport_ = frame->viewport;
         axis_.emplace(axis_layout_, axis_viewport_);
-        peaks_ = frame->peaks;
+        peaks_.clear();
+        candidates_ = frame->peaks;
         update();
         overlay_->update();
     } else if (peak_age_.hasExpired(PEAK_INTERVAL_MS)) {
         peak_age_.restart();
-        peaks_ = frame->peaks;
+        keep_lasting_peaks(frame->peaks);
+        overlay_->update();
+    }
+}
+
+// Only labels what was there before as well, so that no label is left behind by a burst.
+void SpectrumPlot::keep_lasting_peaks(const std::vector<Peak>& peaks) {
+    const std::vector<Peak> previous = std::exchange(candidates_, peaks);
+    peaks_ = peaks;
+    std::erase_if(peaks_, [&](const Peak& peak) {
+        const double position = axis_->position_of(peak.frequency_hz);
+        return std::ranges::none_of(previous, [&](const Peak& other) {
+            return std::abs(axis_->position_of(other.frequency_hz) - position) < PEAK_TOLERANCE;
+        });
+    });
+}
+
+void SpectrumPlot::set_sweep_time(const QString& text) {
+    sweep_time_ = text;
+    update();
+}
+
+void SpectrumPlot::set_warning(const QString& text) {
+    if (text != warning_) {
+        warning_ = text;
         overlay_->update();
     }
 }
@@ -123,8 +160,16 @@ std::vector<SpectrumPlot::LevelTick> SpectrumPlot::level_ticks() const {
 
 void SpectrumPlot::paintEvent(QPaintEvent* /*event*/) {
     QPainter painter(this);
-    painter.setPen(colors::LABEL);
+    paint_axes(painter);
+    if (axis_) {
+        paint_settings(painter);
+    }
+}
+
+void SpectrumPlot::paint_axes(QPainter& painter) const {
     const QRect area = canvas_area();
+    painter.setFont(small_figure_font());
+    painter.setPen(colors::MUTED_TEXT);
     const QFontMetrics metrics = painter.fontMetrics();
 
     for (const LevelTick& tick : level_ticks()) {
@@ -137,14 +182,12 @@ void SpectrumPlot::paintEvent(QPaintEvent* /*event*/) {
     if (!axis_) {
         return;
     }
-    const auto ticks = axis_->ticks(std::max(1, area.width() / PIXELS_PER_FREQUENCY_TICK));
-    const double step = tick_step((axis_viewport_.right - axis_viewport_.left) *
-                                      axis_layout_->bin_count * axis_layout_->bin_width_hz,
-                                  std::max(1, area.width() / PIXELS_PER_FREQUENCY_TICK));
+    const int count = std::max(1, area.width() / PIXELS_PER_FREQUENCY_TICK);
+    const double step = tick_step(visible_span_hz(), count);
     int free_from = 0;
-    for (const SpectrumAxis::Tick& tick : ticks) {
+    for (const SpectrumAxis::Tick& tick : axis_->ticks(count)) {
         const QString text =
-            frequency_label(tick.frequency_hz, tick.is_range_start ? RANGE_RESOLUTION_HZ : step);
+            frequency_text(tick.frequency_hz, tick.is_range_start ? RANGE_RESOLUTION_HZ : step);
         const int text_width = metrics.horizontalAdvance(text);
         const int center = area.left() + static_cast<int>(tick.position * area.width());
         const int left = std::clamp(center - text_width / 2, 0, width() - text_width);
@@ -155,16 +198,85 @@ void SpectrumPlot::paintEvent(QPaintEvent* /*event*/) {
     }
 }
 
+// What the picture was measured with, along its upper edge as on a bench instrument.
+void SpectrumPlot::paint_settings(QPainter& painter) const {
+    constexpr int ITEM_GAP = 24;
+    const double span_hz = visible_span_hz();
+    const auto range_count = axis_->band_limits().size() + 1;
+
+    std::vector<std::pair<QString, QString>> left;
+    if (range_count == 1) {
+        left.emplace_back(tr("Center"), frequency_text(axis_->frequency_at(0.5), span_hz / 1000));
+    } else {
+        left.emplace_back(tr("Ranges"), QString::number(range_count));
+    }
+    left.emplace_back(tr("Span"), QString::fromStdString(format_frequency(span_hz)));
+
+    std::vector<std::pair<QString, QString>> right{
+        {tr("Resolution"), QString::fromStdString(format_frequency(axis_layout_->bin_width_hz))}};
+    if (!sweep_time_.isEmpty()) {
+        right.emplace_back(tr("Sweep"), sweep_time_);
+    }
+
+    const QFont name_font = font();
+    const QFont value_font = figure_font();
+    const QFontMetrics name_metrics(name_font);
+    const QFontMetrics value_metrics(value_font);
+    const int baseline = (TOP_MARGIN + value_metrics.capHeight()) / 2;
+
+    const auto draw = [&](const std::vector<std::pair<QString, QString>>& items, int x) {
+        for (const auto& [name, value] : items) {
+            painter.setFont(name_font);
+            painter.setPen(colors::MUTED_TEXT);
+            painter.drawText(x, baseline, name);
+            x += name_metrics.horizontalAdvance(name) + LABEL_GAP;
+            painter.setFont(value_font);
+            painter.setPen(colors::TEXT);
+            painter.drawText(x, baseline, value);
+            x += value_metrics.horizontalAdvance(value) + ITEM_GAP;
+        }
+        return x - ITEM_GAP;
+    };
+
+    const QRect area = canvas_area();
+    int right_width = -ITEM_GAP;
+    for (const auto& [name, value] : right) {
+        right_width += name_metrics.horizontalAdvance(name) + LABEL_GAP +
+                       value_metrics.horizontalAdvance(value) + ITEM_GAP;
+    }
+    const int left_end = draw(left, area.left());
+    const int right_start = area.right() - right_width;
+    if (right_start > left_end + ITEM_GAP) {
+        draw(right, right_start);
+    }
+}
+
+double SpectrumPlot::visible_span_hz() const {
+    return (axis_viewport_.right - axis_viewport_.left) * axis_layout_->bin_count *
+           axis_layout_->bin_width_hz;
+}
+
 void SpectrumPlot::paint_overlay(QPainter& painter) {
     paint_grid(painter);
     if (axis_) {
         paint_bands(painter);
     }
+    // Peak labels keep clear of what is drawn on top of them.
+    std::vector<QRect> occupied;
+    if (!warning_.isEmpty()) {
+        occupied.push_back(warning_box());
+    }
+    if (axis_ && view_.cursor()) {
+        occupied.push_back(cursor_box(read_cursor()));
+    }
     if (axis_ && peaks_are_visible_) {
-        paint_peaks(painter);
+        paint_peaks(painter, occupied);
     }
     if (axis_ && view_.cursor()) {
         paint_cursor(painter);
+    }
+    if (!warning_.isEmpty()) {
+        paint_warning(painter);
     }
 }
 
@@ -184,7 +296,7 @@ void SpectrumPlot::paint_grid(QPainter& painter) const {
         const int x = static_cast<int>(tick.position * width);
         painter.drawLine(x, 0, x, height);
     }
-    painter.setPen(QPen(colors::LABEL, 1, Qt::DashLine));
+    painter.setPen(QPen(colors::MUTED_TEXT, 1, Qt::DashLine));
     for (const double limit : axis_->band_limits()) {
         const int x = static_cast<int>(limit * width);
         painter.drawLine(x, 0, x, height);
@@ -193,15 +305,15 @@ void SpectrumPlot::paint_grid(QPainter& painter) const {
 
 // A labeled bar for each band at the bottom, and a tint of the spectrum above it.
 void SpectrumPlot::paint_bands(QPainter& painter) const {
-    constexpr int PADDING = 3;
-    constexpr int TINT_OPACITY = 26;
+    constexpr int PADDING = 4;
+    constexpr int TINT_OPACITY = 30;
+    painter.setFont(font());
     const QFontMetrics metrics = painter.fontMetrics();
     const int row_height = metrics.height() + 1;
 
     for (std::size_t n = 0; n < bands_.size(); ++n) {
         const ServiceBand& band = bands_[n];
-        const QString name =
-            QString::fromUtf8(band.name.data(), static_cast<qsizetype>(band.name.size()));
+        const QString name = to_text(band.name);
         const QString short_name = QString(name).remove("Band ");
         const QColor color = colors::service(band.category);
         QColor tint = color;
@@ -219,7 +331,7 @@ void SpectrumPlot::paint_bands(QPainter& painter) const {
             painter.fillRect(bar, color);
             for (const QString& label : {name, short_name}) {
                 if (metrics.horizontalAdvance(label) + 2 * PADDING <= bar.width()) {
-                    painter.setPen(Qt::white);
+                    painter.setPen(colors::TEXT);
                     painter.drawText(bar, Qt::AlignCenter, label);
                     break;
                 }
@@ -228,76 +340,130 @@ void SpectrumPlot::paint_bands(QPainter& painter) const {
     }
 }
 
-void SpectrumPlot::paint_peaks(QPainter& painter) const {
-    constexpr double ARROW = 5.0;
-    const QFontMetrics metrics = painter.fontMetrics();
+void SpectrumPlot::paint_peaks(QPainter& painter, std::vector<QRect> occupied) const {
+    constexpr double ARROW = 4.0;
+    painter.setFont(small_figure_font());
     painter.setRenderHint(QPainter::Antialiasing);
+    const QFontMetrics metrics = painter.fontMetrics();
 
-    std::vector<QRect> labels;
     for (const Peak& peak : peaks_) {
         const double x = axis_->position_of(peak.frequency_hz) * canvas_->width();
-        const double y = y_of(peak.level_db) - 3.0;
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(Qt::white);
-        painter.drawPolygon(QPolygonF{{x, y}, {x - ARROW, y - ARROW}, {x + ARROW, y - ARROW}});
+        const double y = y_of(peak.level_db) - 4.0;
 
-        const QString text = frequency_label(peak.frequency_hz, axis_layout_->bin_width_hz) + "\n" +
-                             level_label(peak.level_db);
+        const QString text = frequency_text(peak.frequency_hz, axis_layout_->bin_width_hz) + "\n" +
+                             level_text(peak.level_db);
         QRect box = metrics.boundingRect(QRect(0, 0, 400, 100), Qt::AlignHCenter, text);
         box.moveCenter(QPoint(static_cast<int>(x), 0));
-        box.moveBottom(static_cast<int>(y - ARROW) - 2);
+        box.moveBottom(static_cast<int>(y - ARROW) - 4);
+        if (box.top() < 0) {
+            const bool fits_right = x + LABEL_GAP + box.width() < canvas_->width();
+            box.moveTop(std::max(static_cast<int>(y) - box.height() / 2, 2));
+            box.moveLeft(
+                static_cast<int>(fits_right ? x + LABEL_GAP : x - LABEL_GAP - box.width()));
+        }
         box.moveLeft(std::clamp(box.left(), 0, std::max(0, canvas_->width() - box.width())));
 
+        // The strongest peaks come first. The others give way instead of crowding them.
+        const QRect clearance = box.adjusted(-LABEL_GAP, -4, LABEL_GAP, 4);
         const bool is_free = std::ranges::none_of(
-            labels, [&box](const QRect& other) { return other.intersects(box); });
-        if (box.top() >= 0 && is_free) {
-            painter.fillRect(box.adjusted(-2, 0, 2, 0), colors::LABEL_BACKGROUND);
-            painter.setPen(Qt::white);
-            painter.drawText(box, Qt::AlignHCenter, text);
-            labels.push_back(box);
+            occupied, [&clearance](const QRect& other) { return other.intersects(clearance); });
+        if (!is_free || y < 0) {
+            continue;
         }
+        occupied.push_back(box);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(colors::TEXT);
+        painter.drawPolygon(QPolygonF{{x, y}, {x - ARROW, y - ARROW}, {x + ARROW, y - ARROW}});
+        painter.setPen(colors::TEXT);
+        painter.drawText(box, Qt::AlignHCenter, text);
     }
 }
 
-void SpectrumPlot::paint_cursor(QPainter& painter) const {
+std::vector<SpectrumPlot::Reading> SpectrumPlot::read_cursor() const {
     const double position = *view_.cursor();
-    const int x = static_cast<int>(position * canvas_->width());
-    painter.setPen(colors::CURSOR);
-    painter.drawLine(x, 0, x, canvas_->height());
-
-    std::vector<std::pair<QString, QColor>> readings{
-        {frequency_label(axis_->frequency_at(position), axis_layout_->bin_width_hz), Qt::white}};
-    for (const ServiceBand& band : bands_) {
-        if (band.contains(axis_->frequency_at(position))) {
-            readings.emplace_back(
-                QString::fromUtf8(band.name.data(), static_cast<qsizetype>(band.name.size())),
-                colors::service(band.category).lighter(150));
-        }
-    }
+    const double frequency = axis_->frequency_at(position);
     const auto column =
         static_cast<std::size_t>(std::clamp(position, 0.0, 1.0) * axis_viewport_.columns);
+
+    std::vector<Reading> readings{
+        {{}, frequency_text(frequency, axis_layout_->bin_width_hz), colors::TEXT}};
     for (std::size_t n = 0; n < TRACE_KINDS; ++n) {
+        const auto kind = static_cast<TraceKind>(n);
         if (column < frame_->traces[n].size()) {
-            readings.emplace_back(level_label(frame_->traces[n][column]),
-                                  colors::trace(static_cast<TraceKind>(n)));
+            readings.push_back({trace_name(kind), level_text(frame_->traces[n][column]),
+                                kind == TraceKind::live ? colors::DATA : colors::TEXT});
         }
     }
+    for (const ServiceBand& band : bands_) {
+        if (band.contains(frequency)) {
+            readings.push_back({to_text(band.name), {}, colors::TEXT});
+        }
+    }
+    return readings;
+}
 
-    constexpr int READING_GAP = 14;
-    const QFontMetrics metrics = painter.fontMetrics();
-    int text_width = 0;
-    for (const auto& [text, color] : readings) {
-        text_width += metrics.horizontalAdvance(text) + READING_GAP;
+int SpectrumPlot::width_of(const Reading& reading) const {
+    const int name = QFontMetrics(font()).horizontalAdvance(reading.name);
+    const int value = QFontMetrics(figure_font()).horizontalAdvance(reading.value);
+    return name + value + (name > 0 && value > 0 ? NAME_GAP : 0);
+}
+
+QRect SpectrumPlot::cursor_box(const std::vector<Reading>& readings) const {
+    int width = READING_GAP * static_cast<int>(readings.size() - 1) + 2 * LABEL_GAP;
+    for (const Reading& reading : readings) {
+        width += width_of(reading);
     }
-    const bool fits_right = x + LABEL_GAP + text_width < canvas_->width();
-    int text_x = fits_right ? x + LABEL_GAP : x - text_width;
-    painter.fillRect(text_x - LABEL_GAP / 2, 0, text_width, metrics.height() + 4,
-                     colors::LABEL_BACKGROUND);
-    for (const auto& [text, color] : readings) {
-        painter.setPen(color);
-        painter.drawText(text_x, metrics.ascent() + 2, text);
-        text_x += metrics.horizontalAdvance(text) + READING_GAP;
+    const int x = static_cast<int>(*view_.cursor() * canvas_->width());
+    const bool fits_right = x + LABEL_GAP + width < canvas_->width();
+    return {fits_right ? x + LABEL_GAP : x - LABEL_GAP - width, LABEL_GAP, width,
+            QFontMetrics(figure_font()).height() + LABEL_GAP};
+}
+
+void SpectrumPlot::paint_cursor(QPainter& painter) const {
+    const std::vector<Reading> readings = read_cursor();
+    const QRect box = cursor_box(readings);
+    const int x = static_cast<int>(*view_.cursor() * canvas_->width());
+
+    painter.setRenderHint(QPainter::Antialiasing, false);
+    painter.setPen(colors::MUTED_TEXT);
+    painter.drawLine(x, 0, x, canvas_->height());
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(colors::HAIRLINE);
+    painter.setBrush(colors::PANEL);
+    painter.drawRoundedRect(box, 6, 6);
+
+    int left = box.left() + LABEL_GAP;
+    const int baseline = box.top() + (box.height() + QFontMetrics(figure_font()).capHeight()) / 2;
+    for (const Reading& reading : readings) {
+        int value_left = left;
+        if (!reading.name.isEmpty()) {
+            painter.setFont(font());
+            painter.setPen(colors::SECONDARY_TEXT);
+            painter.drawText(left, baseline, reading.name);
+            value_left += painter.fontMetrics().horizontalAdvance(reading.name) + NAME_GAP;
+        }
+        painter.setFont(figure_font());
+        painter.setPen(reading.color);
+        painter.drawText(value_left, baseline, reading.value);
+        left += width_of(reading) + READING_GAP;
     }
+}
+
+QRect SpectrumPlot::warning_box() const {
+    const QFontMetrics metrics(heading_font());
+    const int width = metrics.horizontalAdvance(warning_) + 2 * LABEL_GAP;
+    return {canvas_->width() - LABEL_GAP - width, LABEL_GAP, width, metrics.height() + LABEL_GAP};
+}
+
+void SpectrumPlot::paint_warning(QPainter& painter) const {
+    const QRect box = warning_box();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(colors::WARNING);
+    painter.drawRoundedRect(box, 6, 6);
+    painter.setFont(heading_font());
+    painter.setPen(Qt::white);
+    painter.drawText(box, Qt::AlignCenter, warning_);
 }
 
 } // namespace specan::ui

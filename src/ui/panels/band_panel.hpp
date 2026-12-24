@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QCheckBox>
-#include <QGroupBox>
 #include <QMenu>
 #include <QPushButton>
 #include <QToolButton>
@@ -9,11 +8,12 @@
 #include <vector>
 
 #include "core/bandplan/band_plan.hpp"
+#include "ui/panels/section.hpp"
 
 namespace specan::ui {
 
 // Chooses the services whose bands are marked in the spectrum, and scans them.
-class BandPanel final : public QGroupBox {
+class BandPanel final : public Section {
     Q_OBJECT
 
   public:

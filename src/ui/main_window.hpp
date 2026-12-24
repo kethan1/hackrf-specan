@@ -40,9 +40,11 @@ class MainWindow final : public QMainWindow {
 
     void show_frame(const DisplayFrame* frame);
     void show_status();
+    void set_status(const QString& text, const QColor& color);
     void show_statistics();
     void show_recording_status();
 
+    void set_running(bool running);
     void configure(const SweepConfig& config);
     void apply_display();
     void show_bands();
@@ -59,9 +61,12 @@ class MainWindow final : public QMainWindow {
     Session session_;
     const DisplayFrame* frame_ = nullptr;
 
+    bool is_running_ = false;
     QAction* run_ = nullptr;
+    QWidget* run_button_ = nullptr;
     QAction* hold_ = nullptr;
     QAction* sweep_visible_ = nullptr;
+    QAction* show_all_ = nullptr;
     QAction* record_ = nullptr;
     SpectrumPlot* spectrum_ = nullptr;
     WaterfallPlot* waterfall_ = nullptr;
@@ -70,6 +75,7 @@ class MainWindow final : public QMainWindow {
     BandPanel* band_panel_ = nullptr;
     GainPanel* gain_panel_ = nullptr;
     DisplayPanel* display_panel_ = nullptr;
+    QLabel* status_dot_ = nullptr;
     QLabel* status_ = nullptr;
     QLabel* recording_status_ = nullptr;
     QLabel* statistics_ = nullptr;
@@ -77,6 +83,7 @@ class MainWindow final : public QMainWindow {
     QTimer statistics_timer_;
     QElapsedTimer statistics_clock_;
     ProcessingStats last_stats_;
+    QElapsedTimer overload_age_;
 
     // Whether the radio was running before a recording was opened.
     bool resume_radio_ = false;

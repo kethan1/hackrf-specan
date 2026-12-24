@@ -60,16 +60,17 @@ void WaterfallCanvas::prepare(QRhiResourceUpdateBatch& updates) {
         const QImage image = render_palette(palette_);
         resize_texture(PALETTE, image.size());
         updates.uploadTexture(&texture(PALETTE), image);
+        // What has not been recorded yet looks like silence.
+        background_ = image.pixelColor(0, 0);
         palette_is_uploaded_ = true;
     }
     if (frame_ != nullptr) {
         upload_new_rows(updates);
     }
 
-    const QColor background = colors::PLOT_BACKGROUND;
     const int visible_rows = std::clamp(height(), 1, HISTORY_ROWS);
     const Uniforms uniforms{
-        .background = {background.redF(), background.greenF(), background.blueF(), 1.0F},
+        .background = {background_.redF(), background_.greenF(), background_.blueF(), 1.0F},
         .bottom_db = static_cast<float>(levels_.bottom_db),
         .top_db = static_cast<float>(levels_.top_db),
         .columns = texture(HISTORY).pixelSize().width(),

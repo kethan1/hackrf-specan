@@ -2,7 +2,6 @@
 
 #include <QDateTime>
 #include <QDir>
-#include <QDockWidget>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QMessageBox>
@@ -23,8 +22,13 @@
 #include "ui/panels/gain_panel.hpp"
 #include "ui/panels/sweep_panel.hpp"
 #include "ui/plot/playback_bar.hpp"
+#include "ui/plot/plot_text.hpp"
 #include "ui/plot/spectrum_plot.hpp"
 #include "ui/plot/waterfall_plot.hpp"
+#include "ui/theme/colors.hpp"
+#include "ui/theme/control_style.hpp"
+#include "ui/theme/icons.hpp"
+#include "ui/theme/theme.hpp"
 
 namespace specan::ui {
 namespace {
@@ -32,6 +36,11 @@ namespace {
 using namespace std::chrono_literals;
 
 constexpr auto STATISTICS_INTERVAL = 1s;
+constexpr qint64 WARNING_DURATION_MS = 3000;
+
+constexpr int SIDE_BAR_WIDTH = 312;
+constexpr int WIDEST_SIDE_BAR = 400;
+
 constexpr double CONVERTER_FULL_SCALE = 128.0;
 constexpr int CONVERTER_LIMIT = 127;
 
@@ -77,40 +86,28 @@ MainWindow::MainWindow(RadioFactory open_radio, const Settings& settings, QWidge
     show_bands();
     session_.set_gain(settings_.gain);
     configure(settings_.sweep);
-    run_->setChecked(true);
+    set_running(true);
 }
 
 void MainWindow::build_tool_bar() {
     auto* bar = addToolBar(tr("Controls"));
     bar->setMovable(false);
-    bar->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    bar->setContextMenuPolicy(Qt::PreventContextMenu);
 
-    run_ = bar->addAction(tr("Run"));
-    run_->setCheckable(true);
+    run_ = bar->addAction(tr("Run"), this, [this] { set_running(!is_running_); });
     run_->setShortcut(Qt::Key_F5);
     run_->setToolTip(tr("Start or stop the HackRF (F5)"));
-    connect(run_, &QAction::toggled, this, [this](bool running) {
-        session_.set_running(running);
-        run_->setText(running ? tr("Stop") : tr("Run"));
-    });
+    run_button_ = bar->widgetForAction(run_);
 
-    hold_ = bar->addAction(tr("Hold"));
+    hold_ = bar->addAction(make_icon(Icon::hold, colors::TEXT), tr("Hold"));
     hold_->setCheckable(true);
     hold_->setShortcut(Qt::Key_F6);
     hold_->setToolTip(tr("Freeze the screen while the HackRF keeps running (F6)"));
     connect(hold_, &QAction::toggled, this, &MainWindow::apply_display);
 
     bar->addSeparator();
-    auto* show_all = bar->addAction(tr("Show all"), &view_, &ViewState::reset);
-    show_all->setShortcut(Qt::Key_F7);
-    show_all->setToolTip(tr("Undo all zooming (F7, or double-click a plot)"));
-
-    sweep_visible_ = bar->addAction(tr("Sweep visible"), this, &MainWindow::sweep_visible_range);
-    sweep_visible_->setShortcut(Qt::Key_F8);
-    sweep_visible_->setToolTip(tr("Sweep only what is on the screen (F8)"));
-
-    bar->addSeparator();
-    record_ = bar->addAction(tr("Record"));
+    record_ = bar->addAction(make_icon(Icon::record, colors::WARNING), tr("Record"));
     record_->setCheckable(true);
     record_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_R));
     record_->setToolTip(tr("Record the spectrum to a file (Ctrl+R)"));
@@ -118,6 +115,18 @@ void MainWindow::build_tool_bar() {
 
     auto* open = bar->addAction(tr("Open recording"), this, &MainWindow::choose_recording);
     open->setShortcut(QKeySequence::Open);
+
+    auto* spacer = new QWidget;
+    spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    bar->addWidget(spacer);
+
+    sweep_visible_ = bar->addAction(tr("Sweep visible"), this, &MainWindow::sweep_visible_range);
+    sweep_visible_->setShortcut(Qt::Key_F8);
+    sweep_visible_->setToolTip(tr("Sweep only what is on the screen (F8)"));
+
+    show_all_ = bar->addAction(tr("Show all"), &view_, &ViewState::reset);
+    show_all_->setShortcut(Qt::Key_F7);
+    show_all_->setToolTip(tr("Undo all zooming (F7, or double-click a plot)"));
 }
 
 void MainWindow::build_plots() {
@@ -134,13 +143,18 @@ void MainWindow::build_plots() {
     playback_bar_ = new PlaybackBar;
     connect(playback_bar_, &PlaybackBar::close_requested, this, &MainWindow::close_recording);
 
-    auto* center = new QWidget;
-    auto* layout = new QVBoxLayout(center);
+    auto* stage = new QWidget;
+    auto* layout = new QVBoxLayout(stage);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     layout->addWidget(plots, 1);
     layout->addWidget(playback_bar_);
-    setCentralWidget(center);
+
+    auto* columns = new QSplitter(Qt::Horizontal);
+    columns->setChildrenCollapsible(false);
+    columns->addWidget(stage);
+    columns->setStretchFactor(0, 1);
+    setCentralWidget(columns);
 }
 
 void MainWindow::build_side_bar() {
@@ -164,30 +178,39 @@ void MainWindow::build_side_bar() {
 
     auto* panels = new QWidget;
     auto* layout = new QVBoxLayout(panels);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
     layout->addWidget(sweep_panel_);
     layout->addWidget(band_panel_);
     layout->addWidget(gain_panel_);
     layout->addWidget(display_panel_);
     layout->addStretch();
 
-    auto* scroll_area = new QScrollArea;
-    scroll_area->setWidgetResizable(true);
-    scroll_area->setFrameShape(QFrame::NoFrame);
-    scroll_area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll_area->setWidget(panels);
-    scroll_area->setMinimumWidth(panels->minimumSizeHint().width() + 24);
+    auto* side_bar = new QScrollArea;
+    side_bar->setWidgetResizable(true);
+    side_bar->setFrameShape(QFrame::NoFrame);
+    side_bar->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    side_bar->setWidget(panels);
+    side_bar->setMinimumWidth(SIDE_BAR_WIDTH);
+    side_bar->setMaximumWidth(WIDEST_SIDE_BAR);
+    QPalette palette = side_bar->palette();
+    palette.setColor(QPalette::Window, colors::PANEL);
+    side_bar->setPalette(palette);
 
-    auto* dock = new QDockWidget(tr("Settings"));
-    dock->setFeatures(QDockWidget::NoDockWidgetFeatures);
-    dock->setTitleBarWidget(new QWidget);
-    dock->setWidget(scroll_area);
-    addDockWidget(Qt::RightDockWidgetArea, dock);
+    static_cast<QSplitter*>(centralWidget())->addWidget(side_bar);
 }
 
 void MainWindow::build_status_bar() {
+    status_dot_ = new QLabel;
     status_ = new QLabel;
     recording_status_ = new QLabel;
     statistics_ = new QLabel;
+    recording_status_->setFont(figure_font());
+    statistics_->setFont(figure_font());
+
+    statusBar()->setSizeGripEnabled(false);
+    statusBar()->setContentsMargins(16, 4, 16, 4);
+    statusBar()->addWidget(status_dot_);
     statusBar()->addWidget(status_, 1);
     statusBar()->addPermanentWidget(recording_status_);
     statusBar()->addPermanentWidget(statistics_);
@@ -215,18 +238,23 @@ void MainWindow::show_status() {
                                        : QString();
     switch (status.state) {
     case EngineState::stopped:
-        status_->setText(tr("Stopped"));
+        set_status(tr("Stopped"), colors::MUTED_TEXT);
         break;
     case EngineState::searching:
-        status_->setText(QString::fromStdString(status.message));
+        set_status(QString::fromStdString(status.message), colors::WARNING);
         break;
     case EngineState::starting:
-        status_->setText(tr("Starting %1").arg(radio));
+        set_status(tr("Starting %1").arg(radio), colors::MUTED_TEXT);
         break;
     case EngineState::running:
-        status_->setText(radio);
+        set_status(radio, colors::RUNNING);
         break;
     }
+}
+
+void MainWindow::set_status(const QString& text, const QColor& color) {
+    status_dot_->setPixmap(make_dot(color).pixmap(QSize(16, 16), devicePixelRatioF()));
+    status_->setText(text);
 }
 
 void MainWindow::show_statistics() {
@@ -234,26 +262,46 @@ void MainWindow::show_statistics() {
     const ProcessingStats stats = session_.engine().stats();
     const ProcessingStats recent = stats - std::exchange(last_stats_, stats);
     const int peak = session_.take_peak_magnitude();
-    if (recent.transfers == 0) {
+    if (peak >= CONVERTER_LIMIT && is_running_) {
+        overload_age_.start();
+    }
+    const bool is_overloaded =
+        overload_age_.isValid() && !overload_age_.hasExpired(WARNING_DURATION_MS);
+    spectrum_->set_warning(is_overloaded ? tr("Overload, lower the gain") : QString());
+    if (recent.transfers == 0 || !is_running_) {
         statistics_->clear();
         return;
     }
 
-    QString text;
-    if (peak >= CONVERTER_LIMIT) {
-        text += tr("Overload, reduce the gain") + "   ";
-    } else if (peak > 0) {
-        text +=
-            tr("Headroom %1 dB").arg(-20.0 * std::log10(peak / CONVERTER_FULL_SCALE), 0, 'f', 0) +
-            "   ";
-    }
+    QStringList items;
     if (recent.dropped_transfers > 0) {
-        text += tr("%n transfer(s) dropped", nullptr, static_cast<int>(recent.dropped_transfers)) +
-                "   ";
+        items.append(
+            tr("%n transfer(s) dropped", nullptr, static_cast<int>(recent.dropped_transfers)));
     }
-    text +=
-        tr("%1 sweeps/s").arg(count_sweeps(recent, *session_.engine().plan()) / seconds, 0, 'f', 1);
-    statistics_->setText(text);
+    if (peak > 0) {
+        const double headroom = -20.0 * std::log10(peak / CONVERTER_FULL_SCALE);
+        items.append(tr("%1 dB headroom").arg(headroom, 2, 'f', 0));
+    }
+    items.append(tr("%1 sweeps/s")
+                     .arg(count_sweeps(recent, *session_.engine().plan()) / seconds, 6, 'f', 1));
+    statistics_->setText(items.join("   "));
+}
+
+void MainWindow::set_running(bool running) {
+    is_running_ = running;
+    session_.set_running(running);
+
+    // Starting is the main thing to do while nothing runs. Stopping is not.
+    run_->setText(running ? tr("Stop") : tr("Run"));
+    run_->setIcon(running ? make_icon(Icon::stop, colors::TEXT)
+                          : make_icon(Icon::run, colors::ON_ACCENT));
+    run_button_->setProperty(ControlStyle::PRIMARY, !running);
+    run_button_->update();
+    if (!running) {
+        overload_age_.invalidate();
+        spectrum_->set_warning({});
+        statistics_->clear();
+    }
 }
 
 void MainWindow::configure(const SweepConfig& config) {
@@ -263,7 +311,9 @@ void MainWindow::configure(const SweepConfig& config) {
         settings_.sweep = config;
 
         const auto plan = session_.engine().plan();
-        sweep_panel_->show_plan(*plan);
+        sweep_panel_->show_error({});
+        spectrum_->set_sweep_time(plan->is_realtime() ? tr("real time")
+                                                      : duration_text(plan->sweep_seconds()));
         hold_->setChecked(false);
         if (previous_plan && !plan->covers_same_bands(*previous_plan)) {
             view_.reset();
@@ -290,6 +340,7 @@ void MainWindow::apply_display() {
     waterfall_->set_levels(settings_.levels);
     waterfall_->set_palette(settings_.palette);
     sweep_visible_->setEnabled(view_.is_zoomed() && session_.player() == nullptr);
+    show_all_->setEnabled(view_.is_zoomed());
 }
 
 void MainWindow::show_bands() {
@@ -404,10 +455,10 @@ void MainWindow::open_recording(const QString& path) {
     }
 
     if (!was_playing) {
-        resume_radio_ = run_->isChecked();
+        resume_radio_ = is_running_;
         record_->setChecked(false);
         hold_->setChecked(false);
-        run_->setChecked(false);
+        set_running(false);
         set_radio_available(false);
     }
     view_.reset();
@@ -416,9 +467,10 @@ void MainWindow::open_recording(const QString& path) {
     const auto recorded_at = session_.player()->started_at().time_since_epoch();
     const auto date = QDateTime::fromMSecsSinceEpoch(
         std::chrono::duration_cast<std::chrono::milliseconds>(recorded_at).count());
-    status_->setText(
-        tr("%1, recorded on %2")
-            .arg(QFileInfo(path).fileName(), locale().toString(date, QLocale::ShortFormat)));
+    set_status(tr("%1, recorded on %2")
+                   .arg(QFileInfo(path).fileName(), locale().toString(date, QLocale::ShortFormat)),
+               colors::DATA);
+    spectrum_->set_sweep_time({});
 }
 
 void MainWindow::close_recording() {
@@ -427,7 +479,8 @@ void MainWindow::close_recording() {
     set_radio_available(true);
     view_.reset();
     show_status();
-    run_->setChecked(resume_radio_);
+    configure(settings_.sweep);
+    set_running(resume_radio_);
 }
 
 void MainWindow::set_radio_available(bool available) {

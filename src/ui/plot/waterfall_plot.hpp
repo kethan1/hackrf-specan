@@ -29,9 +29,13 @@ class WaterfallPlot final : public QWidget {
 
   private:
     [[nodiscard]] QRect canvas_area() const;
+    void apply_levels();
 
     WaterfallCanvas* canvas_;
     LevelRange levels_;
+    // The darkest color starts at the noise, so that only signals light up.
+    double black_db_ = -200.0;
+    LevelRange shown_levels_;
     QImage palette_;
 };
 

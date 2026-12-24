@@ -13,15 +13,20 @@ add_library(specan-ui STATIC
   panels/frequency_edit.cpp
   panels/gain_panel.cpp
   panels/range_list.cpp
+  panels/section.cpp
   panels/sweep_panel.cpp
   plot/playback_bar.cpp
   plot/plot_overlay.cpp
+  plot/plot_text.cpp
   plot/spectrum_plot.cpp
   plot/view_state.cpp
   plot/waterfall_plot.cpp
   session.cpp
   settings.cpp
-  theme.cpp
+  theme/colors.cpp
+  theme/control_style.cpp
+  theme/icons.cpp
+  theme/theme.cpp
 )
 specan_configure_target(specan-ui)
 set_target_properties(specan-ui PROPERTIES AUTOMOC ON)

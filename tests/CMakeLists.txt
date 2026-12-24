@@ -64,6 +64,7 @@ if (SPECAN_BUILD_GUI)
       ui/panel_test.cpp
       ui/session_test.cpp
       ui/settings_test.cpp
+      ui/theme_test.cpp
       ui/view_state_test.cpp
     LIBRARIES specan-ui
     ENVIRONMENT QT_QPA_PLATFORM=offscreen
