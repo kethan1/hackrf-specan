@@ -21,6 +21,12 @@ constexpr double DC_OFFSET = 2.0;
 
 constexpr double BURST_SECONDS = 0.02;
 
+// Self-made carriers like those of a real HackRF: one that moves with the tuner and the harmonics
+// of the clock. The level is at the antenna input.
+constexpr double SPUR_OFFSET_HZ = 3.75e6;
+constexpr double CLOCK_HZ = 20e6;
+constexpr double SPUR_DBM = -80.0;
+
 constexpr double BIN_HZ = double{radio::SAMPLE_RATE_HZ} / SignalScene::BLOCK_SAMPLES;
 
 double amplitude(double level_dbm, double gain_db) {
@@ -99,6 +105,9 @@ void SignalScene::render(double lo_hz, double gain_db, double time_seconds,
             add(emitters_[n], lo_hz, gain_db);
         }
     }
+
+    add({lo_hz + SPUR_OFFSET_HZ, 0.0, SPUR_DBM}, lo_hz, gain_db);
+    add({std::round(lo_hz / CLOCK_HZ) * CLOCK_HZ, 0.0, SPUR_DBM}, lo_hz, gain_db);
 
     synthesis_.execute();
     std::ranges::transform(synthesis_.output(), out.begin(), [](std::complex<float> value) {

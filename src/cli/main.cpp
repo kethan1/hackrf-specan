@@ -3,12 +3,14 @@
 #include <csignal>
 #include <cstdio>
 #include <exception>
+#include <optional>
 #include <stdexcept>
 #include <thread>
 #include <utility>
 
 #include "cli/csv_writer.hpp"
 #include "cli/options.hpp"
+#include "core/filter/spur_filter.hpp"
 #include "core/text/frequency_text.hpp"
 #include "device/hackrf_radio.hpp"
 #include "device/simulated_radio.hpp"
@@ -29,15 +31,24 @@ class SweepPrinter final : public SpectrumConsumer {
 
     void begin(std::shared_ptr<const SpectrumLayout> layout) override {
         layout_ = std::move(layout);
+        if (options_.sweep.reject_spurs) {
+            spur_filter_.emplace(*layout_);
+        }
     }
 
     void update(std::uint32_t first_bin, std::span<const float> power) override {
+        if (spur_filter_) {
+            power = spur_filter_->apply(first_bin, power);
+        }
         if (options_.print_spectrum && !is_done()) {
             writer_.write(*layout_, first_bin, power);
         }
     }
 
     void end_sweep(TimePoint /*time*/) override {
+        if (spur_filter_) {
+            spur_filter_->end_sweep();
+        }
         ++sweeps_;
     }
 
@@ -49,6 +60,7 @@ class SweepPrinter final : public SpectrumConsumer {
     const Options& options_;
     CsvWriter writer_;
     std::shared_ptr<const SpectrumLayout> layout_;
+    std::optional<SpurFilter> spur_filter_;
     std::atomic<std::uint64_t> sweeps_ = 0;
 };
 

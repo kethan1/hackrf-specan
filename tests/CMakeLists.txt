@@ -14,6 +14,7 @@ specan_add_tests(core-tests
   SOURCES
     core/frequency_text_test.cpp
     core/spectrum_assembler_test.cpp
+    core/spur_filter_test.cpp
     core/sweep_plan_test.cpp
     core/welch_test.cpp
     core/window_test.cpp

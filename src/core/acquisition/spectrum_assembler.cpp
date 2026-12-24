@@ -66,29 +66,23 @@ void SpectrumAssembler::consume_stream(std::span<const IqSample> samples) {
     pending_.erase(pending_.begin(), pending_.end() - std::ssize(remaining));
 }
 
+// Nearly always the current one. After a loss, the next one with that frequency.
 std::optional<std::size_t> SpectrumAssembler::find_tuning(std::uint64_t frequency_hz) const {
     const std::vector<Tuning>& tunings = plan_->tunings;
-    if (tunings[tuning_].frequency_hz == frequency_hz) {
-        return tuning_;
+    for (std::size_t n = 0; n < tunings.size(); ++n) {
+        const std::size_t candidate = (tuning_ + n) % tunings.size();
+        if (tunings[candidate].frequency_hz == frequency_hz) {
+            return candidate;
+        }
     }
-
-    const auto found = std::ranges::lower_bound(tunings, frequency_hz, {}, &Tuning::frequency_hz);
-    if (found == tunings.end() || found->frequency_hz != frequency_hz) {
-        return std::nullopt;
-    }
-    return static_cast<std::size_t>(found - tunings.begin());
+    return std::nullopt;
 }
 
 void SpectrumAssembler::resynchronize(std::size_t tuning) {
-    const std::size_t count = plan_->tunings.size();
-    stats_.missed_tunings += (tuning + count - tuning_) % count;
-
-    if (tuning < tuning_) {
-        finish_sweep();
+    while (tuning_ != tuning) {
+        ++stats_.missed_tunings;
+        advance();
     }
-    tuning_ = tuning;
-    blocks_ = 0;
-    welch_.reset();
 }
 
 void SpectrumAssembler::finish_tuning() {
@@ -103,17 +97,17 @@ void SpectrumAssembler::finish_tuning() {
         }
     }
 
-    welch_.reset();
-    blocks_ = 0;
-    if (++tuning_ == plan_->tunings.size()) {
-        tuning_ = 0;
-        finish_sweep();
-    }
+    advance();
 }
 
-void SpectrumAssembler::finish_sweep() {
-    ++stats_.sweeps;
-    consumer_.end_sweep(arrival_);
+void SpectrumAssembler::advance() {
+    if (plan_->tunings[tuning_].completes_sweep) {
+        ++stats_.sweeps;
+        consumer_.end_sweep(arrival_);
+    }
+    tuning_ = (tuning_ + 1) % plan_->tunings.size();
+    blocks_ = 0;
+    welch_.reset();
 }
 
 } // namespace specan

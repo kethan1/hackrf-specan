@@ -31,6 +31,8 @@ struct SweepConfig {
     SweepStyle style = SweepStyle::clean;
     // Stays on one frequency, without gaps in time, when a single range fits in the passband.
     bool prefer_realtime = true;
+    // Places the tuner differently in every other sweep, which is what a SpurFilter relies on.
+    bool reject_spurs = false;
 
     friend bool operator==(const SweepConfig&, const SweepConfig&) = default;
 };

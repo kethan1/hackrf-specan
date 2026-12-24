@@ -43,6 +43,7 @@ SweepConfig read_sweep(const QSettings& store) {
     config.window = read_enum(store, "sweep/window", defaults.window, WindowType::flat_top);
     config.detector = read_enum(store, "sweep/detector", defaults.detector, Detector::peak);
     config.style = read_enum(store, "sweep/style", defaults.style, SweepStyle::fast);
+    config.reject_spurs = store.value("sweep/reject_spurs", defaults.reject_spurs).toBool();
     config.prefer_realtime =
         store.value("sweep/prefer_realtime", defaults.prefer_realtime).toBool();
 
@@ -95,6 +96,7 @@ void save_settings(QSettings& store, const Settings& settings) {
     store.setValue("sweep/window", static_cast<int>(settings.sweep.window));
     store.setValue("sweep/detector", static_cast<int>(settings.sweep.detector));
     store.setValue("sweep/style", static_cast<int>(settings.sweep.style));
+    store.setValue("sweep/reject_spurs", settings.sweep.reject_spurs);
     store.setValue("sweep/prefer_realtime", settings.sweep.prefer_realtime);
 
     store.setValue("gain/lna_db", settings.gain.lna_db);

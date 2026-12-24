@@ -141,12 +141,68 @@ TEST_CASE("sweep times match the firmware's block timing", "[plan]") {
 }
 
 TEST_CASE("bins never get wider than requested unless the block is too short", "[plan]") {
+    SweepConfig config = sweep_of({{100 * MHZ, 110 * MHZ}});
+    const auto bin_width = [&config](double wanted) {
+        config.bin_width_hz = wanted;
+        return make_sweep_plan(config).bin_width_hz;
+    };
+
     for (const double wanted : {3'000.0, 7'777.0, 50'000.0, 123'456.0, 1'000'000.0}) {
-        CHECK(achievable_bin_width(wanted, false) <= wanted);
+        CHECK(bin_width(wanted) <= wanted);
     }
-    CHECK(achievable_bin_width(50'000, false) == 50'000);
-    CHECK(achievable_bin_width(100, false) == 2'500);
-    CHECK(achievable_bin_width(100, true) == 500);
+    CHECK(bin_width(50'000) == 50'000);
+    CHECK(bin_width(100) == 2'500);
+
+    config.prefer_realtime = true;
+    CHECK(bin_width(100) == 500);
+}
+
+TEST_CASE("spur rejection covers every bin again from other tunings", "[plan]") {
+    SweepConfig config =
+        sweep_of({{4 * MHZ, 60 * MHZ}, {2400 * MHZ, 2483 * MHZ}, {7240 * MHZ, 7250 * MHZ}},
+                 GENERATE(SweepStyle::clean, SweepStyle::fast));
+    config.reject_spurs = true;
+    config.bin_width_hz = GENERATE(2'500.0, 50'000.0, 1'250'000.0);
+    const SweepPlan plan = make_sweep_plan(config);
+
+    test::FirmwareHopper firmware(*plan.hops);
+    std::vector<double> tuned(plan.bin_count, 0.0);
+    int sweeps = 0;
+    for (const Tuning& tuning : plan.tunings) {
+        CHECK(firmware.next() == tuning.frequency_hz);
+        for (const BinSlice& slice : tuning.slices) {
+            REQUIRE(slice.fft_bin + slice.count <= plan.fft_size);
+            REQUIRE(slice.first_bin + slice.count <= plan.bin_count);
+            if (slice.count > 0) {
+                CHECK_THAT(plan.frequency_at(slice.first_bin),
+                           WithinAbs(rf_frequency(plan, tuning, slice.fft_bin), 1.0));
+            }
+            for (std::uint32_t bin = slice.first_bin; bin < slice.first_bin + slice.count; ++bin) {
+                const double lo_hz = lo_frequency(plan, tuning);
+                CHECK_FALSE(tuned[bin] == lo_hz);
+                tuned[bin] = sweeps == 0 ? lo_hz : 0.0;
+            }
+        }
+        if (tuning.completes_sweep && ++sweeps == 1) {
+            CHECK(std::ranges::count(tuned, 0.0) == 0);
+        }
+    }
+    CHECK(sweeps == 2);
+    // The tuner cannot start below the first range or go beyond its limit.
+    const auto covered_once =
+        std::ranges::count_if(tuned, [](double lo_hz) { return lo_hz != 0.0; });
+    CHECK(static_cast<double>(covered_once) * plan.bin_width_hz <= 20e6);
+}
+
+TEST_CASE("spur rejection needs two of the firmware's ranges for each one", "[plan]") {
+    SweepConfig config = sweep_of({});
+    config.reject_spurs = true;
+    for (std::uint64_t n = 0; n < 5; ++n) {
+        config.ranges.push_back({(100 + 100 * n) * MHZ, (120 + 100 * n) * MHZ});
+    }
+    CHECK(make_sweep_plan(config).hops->ranges.size() == 10);
+    config.ranges.push_back({900 * MHZ, 920 * MHZ});
+    CHECK_THROWS_AS(make_sweep_plan(config), PlanError);
 }
 
 TEST_CASE("frequencies map back to their bins", "[plan]") {

@@ -32,12 +32,11 @@ constexpr double LEVEL_STEP_DB = 5.0;
 
 // Includes fractions, since a wide sweep can take longer than the interval it is counted in.
 double count_sweeps(const ProcessingStats& stats, const SweepPlan& plan) {
-    if (plan.is_realtime()) {
-        return static_cast<double>(stats.sweeps);
-    }
     const auto blocks =
         static_cast<double>(stats.transfers * Radio::MAX_TRANSFER_BYTES / radio::BLOCK_BYTES);
-    return blocks / static_cast<double>(plan.tunings.size() * plan.dwell_blocks);
+    const std::uint32_t blocks_on_air = plan.is_realtime() ? 1 : 1 + radio::DISCARDED_BLOCKS;
+    return blocks * blocks_on_air * radio::BLOCK_SAMPLES / radio::SAMPLE_RATE_HZ /
+           plan.sweep_seconds();
 }
 
 } // namespace
@@ -218,6 +217,7 @@ void MainWindow::configure(const SweepConfig& config) {
         if (previous_plan && !plan->covers_same_bands(*previous_plan)) {
             view_.reset();
         }
+        apply_display();
     } catch (const PlanError& error) {
         sweep_panel_->show_error(QString::fromStdString(error.what()));
     }
@@ -231,6 +231,7 @@ void MainWindow::apply_display() {
         .traces = settings_.traces,
         .average_length = settings_.average_length,
         .waterfall_rows_per_second = settings_.waterfall_rows_per_second,
+        .reject_spurs = settings_.sweep.reject_spurs,
         .frozen = hold_->isChecked(),
     });
     spectrum_->set_levels(settings_.levels);

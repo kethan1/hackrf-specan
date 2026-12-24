@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "core/acquisition/spectrum_consumer.hpp"
+#include "core/filter/spur_filter.hpp"
 #include "display/column_reducer.hpp"
 #include "display/trace_set.hpp"
 #include "display/triple_buffer.hpp"
@@ -23,6 +24,7 @@ struct DisplaySettings {
     TraceSelection traces{true};
     std::uint32_t average_length = 16;
     double waterfall_rows_per_second = 30.0;
+    bool reject_spurs = false;
     // Ignores new data, but still follows the viewport.
     bool frozen = false;
 
@@ -69,6 +71,7 @@ class DisplayPipeline final : public SpectrumConsumer {
     using Clock = std::chrono::steady_clock;
 
     void adopt_settings();
+    void reset_spur_filter();
     void rebuild_view();
     void redraw();
     void reduce_changed_columns();
@@ -85,6 +88,7 @@ class DisplayPipeline final : public SpectrumConsumer {
     // Owned by the thread that delivers the updates.
     std::shared_ptr<const SpectrumLayout> layout_;
     DisplaySettings settings_;
+    std::optional<SpurFilter> spur_filter_;
     TraceSet traces_;
     WaterfallHistory waterfall_;
     ColumnReducer view_;

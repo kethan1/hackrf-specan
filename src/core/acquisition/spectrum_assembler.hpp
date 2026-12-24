@@ -38,7 +38,7 @@ class SpectrumAssembler {
     [[nodiscard]] std::optional<std::size_t> find_tuning(std::uint64_t frequency_hz) const;
     void resynchronize(std::size_t tuning);
     void finish_tuning();
-    void finish_sweep();
+    void advance();
 
     std::shared_ptr<const SweepPlan> plan_;
     SpectrumConsumer& consumer_;

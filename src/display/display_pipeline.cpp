@@ -38,6 +38,7 @@ void DisplayPipeline::begin(std::shared_ptr<const SpectrumLayout> layout) {
         return;
     }
     layout_ = std::move(layout);
+    reset_spur_filter();
     traces_.resize(layout_->bin_count);
     waterfall_.resize(layout_->bin_count);
     rebuild_view();
@@ -46,6 +47,9 @@ void DisplayPipeline::begin(std::shared_ptr<const SpectrumLayout> layout) {
 void DisplayPipeline::update(std::uint32_t first_bin, std::span<const float> power) {
     if (settings_.frozen) {
         return;
+    }
+    if (spur_filter_) {
+        power = spur_filter_->apply(first_bin, power);
     }
     traces_.update(first_bin, power);
     waterfall_.update(first_bin, power);
@@ -59,6 +63,9 @@ void DisplayPipeline::update(std::uint32_t first_bin, std::span<const float> pow
 void DisplayPipeline::end_sweep(TimePoint time) {
     if (settings_.frozen) {
         return;
+    }
+    if (spur_filter_) {
+        spur_filter_->end_sweep();
     }
     traces_.end_sweep();
     waterfall_.end_sweep(time);
@@ -93,14 +100,26 @@ void DisplayPipeline::adopt_settings() {
     }
     const bool same_view =
         settings->viewport == settings_.viewport && settings->traces == settings_.traces;
+    const bool same_filter = settings->reject_spurs == settings_.reject_spurs;
     settings_ = *settings;
 
+    if (!same_filter) {
+        reset_spur_filter();
+        traces_.restart();
+    }
     traces_.select(settings_.traces);
     traces_.set_average_length(settings_.average_length);
     waterfall_.set_interval(std::chrono::duration_cast<WaterfallHistory::Clock::duration>(
         std::chrono::duration<double>(1.0 / settings_.waterfall_rows_per_second)));
     if (!same_view) {
         rebuild_view();
+    }
+}
+
+void DisplayPipeline::reset_spur_filter() {
+    spur_filter_.reset();
+    if (settings_.reject_spurs && layout_) {
+        spur_filter_.emplace(*layout_);
     }
 }
 

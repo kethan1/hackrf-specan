@@ -115,6 +115,17 @@ SweepPanel::SweepPanel(const SweepConfig& config, QWidget* parent)
                          "higher. That is a narrow spot every 15 MHz."));
     form->addRow(tr("Sweep"), style);
 
+    auto* reject_spurs = new QCheckBox(tr("Reject spurs"));
+    reject_spurs->setToolTip(tr("Removes carriers that the HackRF produces by itself. Real "
+                                "transmissions that are both very short and very narrow can "
+                                "disappear too."));
+    reject_spurs->setChecked(config_.reject_spurs);
+    connect(reject_spurs, &QCheckBox::toggled, this, [this, notify](bool checked) {
+        config_.reject_spurs = checked;
+        notify();
+    });
+    form->addRow(reject_spurs);
+
     auto* realtime = new QCheckBox(tr("Real time up to 15 MHz"));
     realtime->setToolTip(tr("Receives a single narrow range without gaps instead of sweeping it."));
     realtime->setChecked(config_.prefer_realtime);

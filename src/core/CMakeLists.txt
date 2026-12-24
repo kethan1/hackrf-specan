@@ -7,6 +7,7 @@ add_library(specan-core STATIC
   dsp/kernels.cpp
   dsp/welch.cpp
   dsp/window.cpp
+  filter/spur_filter.cpp
   plan/spectrum_layout.cpp
   plan/sweep_plan.cpp
   text/frequency_text.cpp

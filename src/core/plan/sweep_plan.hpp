@@ -22,7 +22,10 @@ struct BinSlice {
 struct Tuning {
     // The frequency the firmware reports in the header of each block.
     std::uint64_t frequency_hz = 0;
+    // Slices without bins are not used.
     std::array<BinSlice, 2> slices;
+    // Whether every band has been covered once more after this tuning.
+    bool completes_sweep = false;
 };
 
 // The arguments of the firmware's sweep request.
@@ -60,9 +63,6 @@ struct SweepPlan : SpectrumLayout {
     }
     [[nodiscard]] double sweep_seconds() const noexcept;
 };
-
-// The width in Hz of the bins that a request for `bin_width_hz` leads to.
-[[nodiscard]] double achievable_bin_width(double bin_width_hz, bool realtime);
 
 [[nodiscard]] SweepPlan make_sweep_plan(const SweepConfig& config);
 

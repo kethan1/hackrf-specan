@@ -137,6 +137,25 @@ TEST_CASE("a stream is cut into updates however it arrives", "[assembler]") {
                WithinAbs(carrier_hz, plan->bin_width_hz));
 }
 
+TEST_CASE("each placement of the tuner completes a sweep", "[assembler]") {
+    SweepConfig config;
+    config.ranges = {{2400 * MHZ, 2460 * MHZ}, {5000 * MHZ, 5020 * MHZ}};
+    config.reject_spurs = true;
+    const auto plan = std::make_shared<const SweepPlan>(make_sweep_plan(config));
+    test::SpectrumRecorder consumer;
+    SpectrumAssembler assembler(plan, consumer);
+
+    for (int cycle = 0; cycle < 3; ++cycle) {
+        for (const Tuning& tuning : plan->tunings) {
+            assembler.consume(sweep_block(*plan, tuning, 2'448'000'000.0), {});
+        }
+    }
+    CHECK(consumer.sweeps == 6);
+    CHECK(assembler.take_stats().missed_tunings == 0);
+    CHECK_THAT(plan->frequency_at(static_cast<double>(consumer.strongest_bin())),
+               WithinAbs(2'448'000'000.0, plan->bin_width_hz));
+}
+
 TEST_CASE("the converter's peak level is reported", "[assembler]") {
     const auto plan = plan_for({2400 * MHZ, 2420 * MHZ}, SweepStyle::clean);
     test::SpectrumRecorder consumer;

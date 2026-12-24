@@ -133,6 +133,8 @@ Options parse_options(std::span<const char* const> arguments) {
             options.sweep.detector = reader.choice(DETECTORS);
         } else if (reader.is("", "--fast")) {
             options.sweep.style = SweepStyle::fast;
+        } else if (reader.is("", "--reject-spurs")) {
+            options.sweep.reject_spurs = true;
         } else if (reader.is("", "--no-realtime")) {
             options.sweep.prefer_realtime = false;
         } else if (reader.is("-l", "--lna")) {
@@ -176,6 +178,8 @@ Sweeps with a HackRF and prints the spectrum in the format of hackrf_sweep.
       --detector NAME      average or peak.
       --fast               Sweep 1.5 times faster, with slightly more noise at
                            the center of each tuning.
+      --reject-spurs       Remove carriers that the HackRF produces by itself.
+                           Also hides very short and narrow transmissions.
       --no-realtime        Sweep even if the range fits into one tuning.
 
   -l, --lna DB             0 to 40 in steps of 8.
