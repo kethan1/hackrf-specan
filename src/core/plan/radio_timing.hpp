@@ -15,7 +15,7 @@ inline constexpr std::size_t BLOCK_SAMPLES = BLOCK_BYTES / 2;
 // Each captured block is followed by this many discarded ones while the synthesizer settles.
 inline constexpr std::uint32_t DISCARDED_BLOCKS = 2;
 
-inline constexpr std::size_t MAX_SWEEP_RANGES = 10;
+inline constexpr std::size_t SWEEP_RANGE_LIMIT = 10;
 inline constexpr std::uint32_t MAX_FREQUENCY_MHZ = 7'250;
 
 } // namespace specan::radio

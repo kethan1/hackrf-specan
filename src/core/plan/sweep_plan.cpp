@@ -96,8 +96,8 @@ std::vector<MhzRange> merge_ranges(std::vector<FrequencyRange> ranges, std::uint
         }
     }
 
-    if (merged.size() > radio::MAX_SWEEP_RANGES) {
-        throw PlanError("The HackRF sweeps at most " + std::to_string(radio::MAX_SWEEP_RANGES) +
+    if (merged.size() > radio::SWEEP_RANGE_LIMIT) {
+        throw PlanError("The HackRF sweeps at most " + std::to_string(radio::SWEEP_RANGE_LIMIT) +
                         " separate ranges.");
     }
 

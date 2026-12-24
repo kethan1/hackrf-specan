@@ -168,7 +168,7 @@ TEST_CASE("impossible requests are refused", "[plan]") {
     CHECK_THROWS_AS(make_sweep_plan(sweep_of({{100 * MHZ, 9000 * MHZ}})), PlanError);
 
     std::vector<FrequencyRange> too_many;
-    for (std::uint64_t n = 0; n < radio::MAX_SWEEP_RANGES + 1; ++n) {
+    for (std::uint64_t n = 0; n < radio::SWEEP_RANGE_LIMIT + 1; ++n) {
         too_many.push_back({(100 + 100 * n) * MHZ, (120 + 100 * n) * MHZ});
     }
     CHECK_THROWS_AS(make_sweep_plan(sweep_of(too_many)), PlanError);

@@ -1,6 +1,5 @@
 #include "core/acquisition/spectrum_assembler.hpp"
 
-#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -8,6 +7,7 @@
 
 #include "core/acquisition/sweep_block.hpp"
 #include "support/signals.hpp"
+#include "support/spectrum_recorder.hpp"
 
 using namespace specan;
 using Catch::Matchers::WithinAbs;
@@ -15,23 +15,6 @@ using Catch::Matchers::WithinAbs;
 namespace {
 
 constexpr std::uint64_t MHZ = 1'000'000;
-
-class RecordingConsumer : public SpectrumConsumer {
-  public:
-    void begin(std::shared_ptr<const SweepPlan> /*plan*/) override {}
-
-    void update(std::uint32_t first_bin, std::span<const float> values) override {
-        power.resize(std::max(power.size(), first_bin + values.size()));
-        std::ranges::copy(values, power.begin() + first_bin);
-    }
-
-    void end_sweep() override {
-        ++sweeps;
-    }
-
-    std::vector<float> power;
-    int sweeps = 0;
-};
 
 // What a radio tuned to `lo_hz` receives of a carrier.
 std::vector<IqSample> carrier(std::size_t count, double lo_hz, double frequency_hz) {
@@ -60,11 +43,6 @@ std::shared_ptr<const SweepPlan> plan_for(FrequencyRange range, SweepStyle style
     return std::make_shared<const SweepPlan>(make_sweep_plan(config));
 }
 
-std::size_t strongest_bin(const RecordingConsumer& consumer) {
-    return static_cast<std::size_t>(std::ranges::max_element(consumer.power) -
-                                    consumer.power.begin());
-}
-
 } // namespace
 
 TEST_CASE("block headers survive a round trip", "[assembler]") {
@@ -84,7 +62,7 @@ TEST_CASE("a carrier shows up at its frequency", "[assembler]") {
     const double carrier_hz = GENERATE(2'401'000'000.0, 2'407'500'000.0 + 1e6, 2'436'350'000.0);
 
     const auto plan = plan_for({2400 * MHZ, 2460 * MHZ}, style);
-    RecordingConsumer consumer;
+    test::SpectrumRecorder consumer;
     SpectrumAssembler assembler(plan, consumer);
     for (const Tuning& tuning : plan->tunings) {
         assembler.consume(sweep_block(*plan, tuning, carrier_hz));
@@ -92,23 +70,23 @@ TEST_CASE("a carrier shows up at its frequency", "[assembler]") {
 
     CHECK(consumer.sweeps == 1);
     REQUIRE(consumer.power.size() == plan->bin_count);
-    CHECK_THAT(plan->frequency_at(static_cast<double>(strongest_bin(consumer))),
+    CHECK_THAT(plan->frequency_at(static_cast<double>(consumer.strongest_bin())),
                WithinAbs(carrier_hz, plan->bin_width_hz / 2));
-    CHECK_THAT(test::decibels(consumer.power[strongest_bin(consumer)]), WithinAbs(0.0, 0.1));
+    CHECK_THAT(test::decibels(consumer.power[consumer.strongest_bin()]), WithinAbs(0.0, 0.1));
 }
 
 TEST_CASE("the DC spike is bridged", "[assembler]") {
     const auto plan = plan_for({2400 * MHZ, 2415 * MHZ}, SweepStyle::fast);
-    RecordingConsumer consumer;
+    test::SpectrumRecorder consumer;
     SpectrumAssembler assembler(plan, consumer);
     assembler.consume(sweep_block(*plan, plan->tunings.front(), 2'407'500'000.0));
 
-    CHECK(test::decibels(consumer.power[strongest_bin(consumer)]) < -60.0);
+    CHECK(test::decibels(consumer.power[consumer.strongest_bin()]) < -60.0);
 }
 
 TEST_CASE("a dwell collects several blocks per tuning", "[assembler]") {
     const auto plan = plan_for({2400 * MHZ, 2420 * MHZ}, SweepStyle::clean, 3);
-    RecordingConsumer consumer;
+    test::SpectrumRecorder consumer;
     SpectrumAssembler assembler(plan, consumer);
 
     const auto block = sweep_block(*plan, plan->tunings.front(), 2'401'000'000.0);
@@ -121,7 +99,7 @@ TEST_CASE("a dwell collects several blocks per tuning", "[assembler]") {
 
 TEST_CASE("lost blocks are counted and do not shift the spectrum", "[assembler]") {
     const auto plan = plan_for({2400 * MHZ, 2460 * MHZ}, SweepStyle::clean);
-    RecordingConsumer consumer;
+    test::SpectrumRecorder consumer;
     SpectrumAssembler assembler(plan, consumer);
 
     for (const std::size_t tuning : {0U, 1U, 4U, 5U, 0U, 1U, 2U, 1U}) {
@@ -133,7 +111,7 @@ TEST_CASE("lost blocks are counted and do not shift the spectrum", "[assembler]"
     CHECK(stats.missed_tunings == 2 + 4);
     CHECK(stats.invalid_blocks == 1);
     CHECK(consumer.sweeps == 2);
-    CHECK_THAT(plan->frequency_at(static_cast<double>(strongest_bin(consumer))),
+    CHECK_THAT(plan->frequency_at(static_cast<double>(consumer.strongest_bin())),
                WithinAbs(2'448'000'000.0, plan->bin_width_hz));
     CHECK(assembler.take_stats().missed_tunings == 0);
 }
@@ -150,7 +128,7 @@ TEST_CASE("a stream is cut into updates however it arrives", "[assembler]") {
     const auto bytes = std::as_bytes(std::span(samples));
 
     const auto run = [&](std::size_t chunk) {
-        RecordingConsumer consumer;
+        test::SpectrumRecorder consumer;
         SpectrumAssembler assembler(plan, consumer);
         for (std::size_t offset = 0; offset < bytes.size(); offset += chunk) {
             assembler.consume(bytes.subspan(offset, std::min(chunk, bytes.size() - offset)));
@@ -158,19 +136,19 @@ TEST_CASE("a stream is cut into updates however it arrives", "[assembler]") {
         return consumer;
     };
 
-    const RecordingConsumer whole = run(bytes.size());
-    const RecordingConsumer pieces = run(6'000);
+    const test::SpectrumRecorder whole = run(bytes.size());
+    const test::SpectrumRecorder pieces = run(6'000);
 
     CHECK(whole.sweeps > 0);
     CHECK(whole.sweeps == pieces.sweeps);
     CHECK(whole.power == pieces.power);
-    CHECK_THAT(plan->frequency_at(static_cast<double>(strongest_bin(whole))),
+    CHECK_THAT(plan->frequency_at(static_cast<double>(whole.strongest_bin())),
                WithinAbs(carrier_hz, plan->bin_width_hz));
 }
 
 TEST_CASE("the converter's peak level is reported", "[assembler]") {
     const auto plan = plan_for({2400 * MHZ, 2420 * MHZ}, SweepStyle::clean);
-    RecordingConsumer consumer;
+    test::SpectrumRecorder consumer;
     SpectrumAssembler assembler(plan, consumer);
     assembler.consume(sweep_block(*plan, plan->tunings.front(), 2'401'000'000.0));
 
