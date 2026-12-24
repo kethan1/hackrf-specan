@@ -19,8 +19,7 @@ namespace {
 
 constexpr std::uint64_t MHZ = 1'000'000;
 
-constexpr std::array BIN_WIDTHS{500.0, 1e3,   2.5e3, 5e3,   10e3,  25e3,
-                                50e3,  100e3, 250e3, 500e3, 1.25e6};
+constexpr std::array BIN_WIDTHS{500.0, 1e3, 2.5e3, 5e3, 10e3, 25e3, 50e3, 100e3, 250e3, 500e3};
 constexpr std::array<std::uint32_t, 6> DWELLS{1, 2, 4, 8, 16, 32};
 
 struct Preset {

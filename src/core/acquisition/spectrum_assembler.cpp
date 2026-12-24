@@ -89,12 +89,9 @@ void SpectrumAssembler::finish_tuning() {
     const Tuning& tuning = plan_->tunings[tuning_];
 
     for (const BinSlice& slice : tuning.slices) {
-        if (slice.count > 0) {
-            const auto power = std::span(scratch_).first(slice.count);
-            kernels::scale(welch_.power().subspan(slice.fft_bin, slice.count), welch_.scale(),
-                           power);
-            consumer_.update(slice.first_bin, power);
-        }
+        const auto power = std::span(scratch_).first(slice.count);
+        kernels::scale(welch_.power().subspan(slice.fft_bin, slice.count), welch_.scale(), power);
+        consumer_.update(slice.first_bin, power);
     }
 
     advance();

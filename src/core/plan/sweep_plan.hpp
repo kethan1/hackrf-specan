@@ -1,6 +1,5 @@
 #pragma once
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -22,8 +21,8 @@ struct BinSlice {
 struct Tuning {
     // The frequency the firmware reports in the header of each block.
     std::uint64_t frequency_hz = 0;
-    // Slices without bins are not used.
-    std::array<BinSlice, 2> slices;
+    // Empty if the tuner only passes by on its way to the next band.
+    std::vector<BinSlice> slices;
     // Whether every band has been covered once more after this tuning.
     bool completes_sweep = false;
 };

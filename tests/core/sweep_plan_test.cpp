@@ -41,9 +41,6 @@ void check_bins_are_tiled(const SweepPlan& plan) {
 
     for (const Tuning& tuning : plan.tunings) {
         for (const BinSlice& slice : tuning.slices) {
-            if (slice.count == 0) {
-                continue;
-            }
             REQUIRE(slice.fft_bin + slice.count <= plan.fft_size);
             REQUIRE(slice.first_bin + slice.count <= plan.bin_count);
             for (const std::uint32_t n : {0U, slice.count - 1}) {
@@ -84,29 +81,73 @@ TEST_CASE("tunings follow the order of the firmware", "[plan]") {
     }
 }
 
-TEST_CASE("the sweep covers what was asked for", "[plan]") {
+TEST_CASE("a sweep shows what was asked for, to the next MHz", "[plan]") {
     const SweepPlan plan = make_sweep_plan(sweep_of({{2'401'500'000, 2'483'500'000}}));
 
-    CHECK(plan.frequency_at(0) <= 2'401'500'000.0);
-    CHECK(plan.frequency_at(plan.bin_count - 1) + plan.bin_width_hz >= 2'483'500'000.0);
+    CHECK_THAT(plan.frequency_at(0), WithinAbs(2'401e6, 1.0));
+    CHECK_THAT(plan.frequency_at(plan.bin_count), WithinAbs(2'484e6, 1.0));
     CHECK(plan.hops->ranges.front().start_mhz == 2401);
     CHECK(plan.hops->ranges.front().stop_mhz == 2501);
 }
 
-TEST_CASE("ranges that touch after rounding are merged", "[plan]") {
+TEST_CASE("bands that share a step are swept together but shown apart", "[plan]") {
     const SweepPlan plan = make_sweep_plan(
         sweep_of({{2430 * MHZ, 2440 * MHZ}, {2400 * MHZ, 2425 * MHZ}, {100 * MHZ, 120 * MHZ}}));
 
-    REQUIRE(plan.bands.size() == 2);
+    REQUIRE(plan.hops->ranges.size() == 2);
     CHECK(plan.hops->ranges[1].start_mhz == 2400);
     CHECK(plan.hops->ranges[1].stop_mhz == 2440);
+
+    REQUIRE(plan.bands.size() == 3);
+    CHECK(plan.bands[1].start_hz == 2'400e6);
+    CHECK(plan.bands[2].start_hz == 2'430e6);
+    check_bins_are_tiled(plan);
 }
 
-TEST_CASE("a range at the top of the tuning range stays inside it", "[plan]") {
+TEST_CASE("bands that overlap or touch are shown as one", "[plan]") {
+    const SweepPlan plan = make_sweep_plan(
+        sweep_of({{100 * MHZ, 130 * MHZ}, {120 * MHZ, 125 * MHZ}, {130 * MHZ, 140 * MHZ}}));
+
+    REQUIRE(plan.bands.size() == 1);
+    CHECK_THAT(plan.frequency_at(plan.bin_count), WithinAbs(140e6, 1.0));
+}
+
+TEST_CASE("any number of bands fits into the ranges of the firmware", "[plan]") {
+    SweepConfig config = sweep_of({}, GENERATE(SweepStyle::clean, SweepStyle::fast));
+    config.reject_spurs = GENERATE(false, true);
+    for (std::uint64_t n = 0; n < 24; ++n) {
+        const std::uint64_t start = 100 + 3 * n * n + 41 * n;
+        config.ranges.push_back({start * MHZ, (start + 3 + n) * MHZ});
+    }
+    const SweepPlan plan = make_sweep_plan(config);
+
+    CHECK(plan.hops->ranges.size() == radio::SWEEP_RANGE_LIMIT);
+    CHECK(plan.bands.size() == 24);
+
+    test::FirmwareHopper firmware(*plan.hops);
+    std::vector<int> writes(plan.bin_count, 0);
+    int sweeps = 0;
+    for (const Tuning& tuning : plan.tunings) {
+        CHECK(firmware.next() == tuning.frequency_hz);
+        for (const BinSlice& slice : tuning.slices) {
+            CHECK_THAT(plan.frequency_at(slice.first_bin),
+                       WithinAbs(rf_frequency(plan, tuning, slice.fft_bin), 1.0));
+            for (std::uint32_t bin = slice.first_bin; bin < slice.first_bin + slice.count; ++bin) {
+                ++writes[bin];
+            }
+        }
+        sweeps += tuning.completes_sweep ? 1 : 0;
+    }
+    CHECK(std::ranges::all_of(writes, [sweeps](int count) { return count == sweeps; }));
+}
+
+TEST_CASE("the tuner stays inside its limits", "[plan]") {
     const SweepPlan plan = make_sweep_plan(sweep_of({{7245 * MHZ, 7250 * MHZ}}));
 
     CHECK(plan.hops->ranges.front().start_mhz == 7230);
     CHECK(plan.hops->ranges.front().stop_mhz == 7250);
+    CHECK_THAT(plan.frequency_at(0), WithinAbs(7'245e6, 1.0));
+    check_bins_are_tiled(plan);
 }
 
 TEST_CASE("a narrow range is received in real time", "[plan]") {
@@ -173,10 +214,8 @@ TEST_CASE("spur rejection covers every bin again from other tunings", "[plan]") 
         for (const BinSlice& slice : tuning.slices) {
             REQUIRE(slice.fft_bin + slice.count <= plan.fft_size);
             REQUIRE(slice.first_bin + slice.count <= plan.bin_count);
-            if (slice.count > 0) {
-                CHECK_THAT(plan.frequency_at(slice.first_bin),
-                           WithinAbs(rf_frequency(plan, tuning, slice.fft_bin), 1.0));
-            }
+            CHECK_THAT(plan.frequency_at(slice.first_bin),
+                       WithinAbs(rf_frequency(plan, tuning, slice.fft_bin), 1.0));
             for (std::uint32_t bin = slice.first_bin; bin < slice.first_bin + slice.count; ++bin) {
                 const double lo_hz = lo_frequency(plan, tuning);
                 CHECK_FALSE(tuned[bin] == lo_hz);
@@ -192,17 +231,6 @@ TEST_CASE("spur rejection covers every bin again from other tunings", "[plan]") 
     const auto covered_once =
         std::ranges::count_if(tuned, [](double lo_hz) { return lo_hz != 0.0; });
     CHECK(static_cast<double>(covered_once) * plan.bin_width_hz <= 20e6);
-}
-
-TEST_CASE("spur rejection needs two of the firmware's ranges for each one", "[plan]") {
-    SweepConfig config = sweep_of({});
-    config.reject_spurs = true;
-    for (std::uint64_t n = 0; n < 5; ++n) {
-        config.ranges.push_back({(100 + 100 * n) * MHZ, (120 + 100 * n) * MHZ});
-    }
-    CHECK(make_sweep_plan(config).hops->ranges.size() == 10);
-    config.ranges.push_back({900 * MHZ, 920 * MHZ});
-    CHECK_THROWS_AS(make_sweep_plan(config), PlanError);
 }
 
 TEST_CASE("frequencies map back to their bins", "[plan]") {
@@ -233,10 +261,4 @@ TEST_CASE("impossible requests are refused", "[plan]") {
     CHECK_THROWS_AS(make_sweep_plan(sweep_of({})), PlanError);
     CHECK_THROWS_AS(make_sweep_plan(sweep_of({{200 * MHZ, 100 * MHZ}})), PlanError);
     CHECK_THROWS_AS(make_sweep_plan(sweep_of({{100 * MHZ, 9000 * MHZ}})), PlanError);
-
-    std::vector<FrequencyRange> too_many;
-    for (std::uint64_t n = 0; n < radio::SWEEP_RANGE_LIMIT + 1; ++n) {
-        too_many.push_back({(100 + 100 * n) * MHZ, (120 + 100 * n) * MHZ});
-    }
-    CHECK_THROWS_AS(make_sweep_plan(sweep_of(too_many)), PlanError);
 }
