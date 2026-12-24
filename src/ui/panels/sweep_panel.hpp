@@ -30,6 +30,7 @@ class SweepPanel final : public QGroupBox {
     void config_changed(const specan::SweepConfig& config);
 
   private:
+    [[nodiscard]] QWidget* make_range_area();
     [[nodiscard]] QWidget* make_range_buttons();
 
     SweepConfig config_;

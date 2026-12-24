@@ -20,6 +20,8 @@ class RangeList final : public QWidget {
     }
     void set_ranges(std::vector<FrequencyRange> ranges);
 
+    [[nodiscard]] static int height_of_lines(int count);
+
   signals:
     void ranges_changed();
 

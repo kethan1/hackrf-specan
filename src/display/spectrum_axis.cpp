@@ -46,6 +46,7 @@ std::vector<SpectrumAxis::Tick> SpectrumAxis::ticks(int count) const {
         const auto to_frequency = [&](double bin) {
             return band_origin + (bin - band.first_bin) * layout_->bin_width_hz;
         };
+        const std::size_t previous_ticks = ticks.size();
         const double first = std::ceil(to_frequency(first_bin) / step);
         const double last = to_frequency(last_bin);
         for (int n = 0; n <= count && (first + n) * step <= last; ++n) {
@@ -53,8 +54,27 @@ std::vector<SpectrumAxis::Tick> SpectrumAxis::ticks(int count) const {
             const double bin = band.first_bin + (frequency - band_origin) / layout_->bin_width_hz;
             ticks.push_back({position_of_bin(bin), frequency});
         }
+        if (ticks.size() == previous_ticks && first_bin == band.first_bin) {
+            ticks.push_back({position_of_bin(first_bin), band.start_hz, true});
+        }
     }
     return ticks;
+}
+
+std::vector<SpectrumAxis::Interval> SpectrumAxis::intervals(double start_hz, double stop_hz) const {
+    std::vector<Interval> intervals;
+    for (const Band& band : layout_->bands) {
+        const auto to_bin = [&](double hz) {
+            const double offset = (hz - band.start_hz) / layout_->bin_width_hz + 0.5;
+            return band.first_bin + std::clamp(offset, 0.0, double(band.bin_count));
+        };
+        const Interval interval{.left = std::max(position_of_bin(to_bin(start_hz)), 0.0),
+                                .right = std::min(position_of_bin(to_bin(stop_hz)), 1.0)};
+        if (interval.left < interval.right) {
+            intervals.push_back(interval);
+        }
+    }
+    return intervals;
 }
 
 std::vector<double> SpectrumAxis::band_limits() const {

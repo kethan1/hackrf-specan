@@ -3,6 +3,7 @@ include(CheckCXXSourceCompiles)
 add_library(specan-core STATIC
   acquisition/spectrum_assembler.cpp
   acquisition/sweep_block.cpp
+  bandplan/band_plan.cpp
   dsp/fft.cpp
   dsp/kernels.cpp
   dsp/welch.cpp

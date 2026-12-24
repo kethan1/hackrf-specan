@@ -2,6 +2,7 @@
 
 #include <QSettings>
 
+#include "core/bandplan/band_plan.hpp"
 #include "core/plan/sweep_config.hpp"
 #include "device/gain_settings.hpp"
 #include "display/display_pipeline.hpp"
@@ -19,6 +20,8 @@ struct Settings {
     LevelRange levels;
     Palette palette = Palette::thermal;
     bool show_peaks = true;
+    Region region = Region::united_states;
+    BandSelection bands{};
 
     friend bool operator==(const Settings&, const Settings&) = default;
 };

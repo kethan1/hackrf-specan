@@ -1,7 +1,9 @@
 #include "ui/settings.hpp"
 
+#include <QLocale>
 #include <QStringList>
 #include <algorithm>
+#include <array>
 
 #include "core/plan/sweep_plan.hpp"
 
@@ -21,6 +23,38 @@ double read_number(const QSettings& store, const char* key, double fallback, dou
     bool ok = false;
     const double value = store.value(key).toDouble(&ok);
     return ok && value >= low && value <= high ? value : fallback;
+}
+
+template <std::size_t N> int to_bits(const std::array<bool, N>& flags) {
+    int bits = 0;
+    for (std::size_t n = 0; n < N; ++n) {
+        bits |= flags[n] ? 1 << n : 0;
+    }
+    return bits;
+}
+
+template <std::size_t N>
+std::array<bool, N> read_flags(const QSettings& store, const char* key,
+                               const std::array<bool, N>& fallback) {
+    const int bits = store.value(key, to_bits(fallback)).toInt();
+    std::array<bool, N> flags{};
+    for (std::size_t n = 0; n < N; ++n) {
+        flags[n] = (bits >> n & 1) != 0;
+    }
+    return flags;
+}
+
+// Without a hint, most of the bands that are used in the Americas are those of the United States.
+Region local_region() {
+    switch (QLocale::system().territory()) {
+    case QLocale::AnyTerritory:
+    case QLocale::UnitedStates:
+    case QLocale::Canada:
+    case QLocale::Mexico:
+        return Region::united_states;
+    default:
+        return Region::europe;
+    }
 }
 
 std::vector<FrequencyRange> read_ranges(const QSettings& store) {
@@ -64,16 +98,16 @@ Settings load_settings(const QSettings& store) {
     settings.gain.vga_db = store.value("gain/vga_db", settings.gain.vga_db).toInt();
     settings.gain = settings.gain.supported();
 
-    const int traces = store.value("display/traces", 1).toInt();
-    for (std::size_t n = 0; n < TRACE_KINDS; ++n) {
-        settings.traces[n] = (traces >> n & 1) != 0;
-    }
+    settings.traces = read_flags(store, "display/traces", settings.traces);
     settings.average_length = static_cast<std::uint32_t>(
         read_number(store, "display/average_length", settings.average_length, 1, 10'000));
     settings.waterfall_rows_per_second = read_number(store, "display/waterfall_rows_per_second",
                                                      settings.waterfall_rows_per_second, 1, 60);
     settings.palette = read_enum(store, "display/palette", settings.palette, PALETTES.back());
     settings.show_peaks = store.value("display/show_peaks", settings.show_peaks).toBool();
+
+    settings.region = read_enum(store, "bands/region", local_region(), Region::europe);
+    settings.bands = read_flags(store, "bands/shown", settings.bands);
 
     const LevelRange levels{
         .bottom_db = read_number(store, "display/bottom_db", settings.levels.bottom_db, -200, 50),
@@ -102,15 +136,13 @@ void save_settings(QSettings& store, const Settings& settings) {
     store.setValue("gain/lna_db", settings.gain.lna_db);
     store.setValue("gain/vga_db", settings.gain.vga_db);
 
-    int traces = 0;
-    for (std::size_t n = 0; n < TRACE_KINDS; ++n) {
-        traces |= settings.traces[n] ? 1 << n : 0;
-    }
-    store.setValue("display/traces", traces);
+    store.setValue("display/traces", to_bits(settings.traces));
     store.setValue("display/average_length", settings.average_length);
     store.setValue("display/waterfall_rows_per_second", settings.waterfall_rows_per_second);
     store.setValue("display/palette", static_cast<int>(settings.palette));
     store.setValue("display/show_peaks", settings.show_peaks);
+    store.setValue("bands/region", static_cast<int>(settings.region));
+    store.setValue("bands/shown", to_bits(settings.bands));
     store.setValue("display/bottom_db", settings.levels.bottom_db);
     store.setValue("display/top_db", settings.levels.top_db);
 }

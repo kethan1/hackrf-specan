@@ -6,6 +6,7 @@
 #include <span>
 #include <stdexcept>
 
+#include "core/bandplan/band_plan.hpp"
 #include "core/plan/sweep_config.hpp"
 #include "device/gain_settings.hpp"
 
@@ -20,6 +21,8 @@ struct Options {
     // Reads this recording instead of a radio.
     std::filesystem::path play_file;
     bool print_spectrum = true;
+    bool list_bands = false;
+    Region region = Region::united_states;
     bool simulate = false;
     bool show_help = false;
 };

@@ -12,6 +12,7 @@
 
 namespace specan::ui {
 
+class BandPanel;
 class DisplayPanel;
 class GainPanel;
 class PlaybackBar;
@@ -44,6 +45,7 @@ class MainWindow final : public QMainWindow {
 
     void configure(const SweepConfig& config);
     void apply_display();
+    void show_bands();
     void sweep_visible_range();
     void fit_levels();
 
@@ -65,6 +67,7 @@ class MainWindow final : public QMainWindow {
     WaterfallPlot* waterfall_ = nullptr;
     PlaybackBar* playback_bar_ = nullptr;
     SweepPanel* sweep_panel_ = nullptr;
+    BandPanel* band_panel_ = nullptr;
     GainPanel* gain_panel_ = nullptr;
     DisplayPanel* display_panel_ = nullptr;
     QLabel* status_ = nullptr;

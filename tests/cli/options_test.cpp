@@ -33,11 +33,21 @@ TEST_CASE("without options the defaults apply", "[cli]") {
     CHECK(parse({}).sweep == SweepConfig{});
 }
 
+TEST_CASE("bands are looked up in the chosen region", "[cli]") {
+    const auto us = parse({"--bands", "cellular"}).sweep.ranges;
+    const auto europe = parse({"--bands", "cellular", "--region", "europe"}).sweep.ranges;
+    CHECK(us.front().start_hz == 617'000'000);
+    CHECK(europe.front().start_hz == 758'000'000);
+    CHECK(parse({"-b", "cellular", "-b", "broadcast", "-f", "1:2"}).sweep.ranges.size() >
+          us.size() + 1);
+}
+
 TEST_CASE("mistakes are reported", "[cli]") {
     CHECK_THROWS_AS(parse({"--nonsense"}), UsageError);
     CHECK_THROWS_AS(parse({"-f"}), UsageError);
     CHECK_THROWS_AS(parse({"-f", "2400"}), UsageError);
     CHECK_THROWS_AS(parse({"-l", "24dB"}), UsageError);
     CHECK_THROWS_AS(parse({"--window", "square"}), UsageError);
+    CHECK_THROWS_AS(parse({"--bands", "x-ray"}), UsageError);
     CHECK_THROWS_AS(parse({"--record", "a", "--play", "b"}), UsageError);
 }

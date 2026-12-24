@@ -88,4 +88,26 @@ QColor colors::trace(TraceKind kind) {
     return {90, 200, 170};
 }
 
+QColor colors::service(BandCategory category) {
+    switch (category) {
+    case BandCategory::cellular_uplink:
+        return {150, 95, 175};
+    case BandCategory::wifi_and_ism:
+        return {60, 130, 190};
+    case BandCategory::broadcast:
+        return {190, 120, 50};
+    case BandCategory::aviation_and_marine:
+        return {70, 155, 160};
+    case BandCategory::two_way_radio:
+        return {150, 140, 60};
+    case BandCategory::amateur_radio:
+        return {95, 150, 75};
+    case BandCategory::satellite_navigation:
+        return {130, 135, 145};
+    case BandCategory::cellular_downlink:
+        break;
+    }
+    return {195, 80, 110};
+}
+
 } // namespace specan::ui

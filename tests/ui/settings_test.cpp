@@ -31,6 +31,8 @@ TEST_CASE("settings survive being saved", "[settings]") {
     settings.traces = {false, true, true, false};
     settings.levels = {.bottom_db = -95, .top_db = -20};
     settings.palette = Palette::viridis;
+    settings.region = Region::europe;
+    settings.bands = {true, false, true};
 
     SettingsFile file;
     save_settings(file.store, settings);

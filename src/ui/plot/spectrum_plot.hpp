@@ -5,6 +5,7 @@
 #include <optional>
 #include <vector>
 
+#include "core/bandplan/band_plan.hpp"
 #include "display/display_pipeline.hpp"
 #include "display/spectrum_axis.hpp"
 #include "ui/canvas/level_range.hpp"
@@ -28,6 +29,8 @@ class SpectrumPlot final : public QWidget {
     void set_frame(const DisplayFrame* frame);
     void set_levels(const LevelRange& levels);
     void set_peaks_visible(bool visible);
+    // Marks these bands, which have to be sorted by frequency.
+    void set_bands(std::vector<ServiceBand> bands);
 
     [[nodiscard]] int column_count() const;
 
@@ -50,6 +53,7 @@ class SpectrumPlot final : public QWidget {
 
     void paint_overlay(QPainter& painter);
     void paint_grid(QPainter& painter) const;
+    void paint_bands(QPainter& painter) const;
     void paint_peaks(QPainter& painter) const;
     void paint_cursor(QPainter& painter) const;
 
@@ -62,6 +66,9 @@ class SpectrumPlot final : public QWidget {
     std::shared_ptr<const SpectrumLayout> axis_layout_;
     Viewport axis_viewport_;
     LevelRange levels_;
+
+    std::vector<ServiceBand> bands_;
+    std::vector<std::size_t> band_rows_;
 
     bool peaks_are_visible_ = true;
     std::vector<Peak> peaks_;

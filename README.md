@@ -7,6 +7,7 @@ A native spectrum analyzer for the [HackRF One](https://greatscottgadgets.com/ha
 - Averages every sample the HackRF delivers, not one FFT per tuning
 - Live, average, max hold and min hold traces, waterfall, zoom, peak labels
 - Several frequency ranges side by side
+- Marks the bands of cellular networks, Wi-Fi, broadcast, aviation and others for the US and Europe, and scans only those if you like
 - Rejects most of the carriers that the HackRF produces by itself
 - Records at full resolution and plays back with seeking
 - `specan-cli` for sweeping without a GUI
@@ -36,6 +37,7 @@ ctest --test-dir build
 ```sh
 ./build/hackrf-specan
 ./build/specan-cli --range 2.4G:2.5G --bin-width 100k --sweeps 10 > sweep.csv
+./build/specan-cli --bands cellular --sweeps 10 > cellular.csv
 ```
 
 Both take `--simulate` to run without a HackRF.

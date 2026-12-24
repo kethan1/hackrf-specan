@@ -5,6 +5,7 @@
 #include <QString>
 #include <array>
 
+#include "core/bandplan/band_plan.hpp"
 #include "display/trace_set.hpp"
 
 namespace specan::ui {
@@ -30,6 +31,7 @@ inline constexpr QColor LABEL_BACKGROUND{13, 16, 20, 170};
 inline constexpr QColor CURSOR{255, 255, 255, 150};
 
 [[nodiscard]] QColor trace(TraceKind kind);
+[[nodiscard]] QColor service(BandCategory category);
 
 } // namespace colors
 

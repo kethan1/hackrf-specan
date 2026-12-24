@@ -3,16 +3,22 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QToolButton>
+#include <algorithm>
 #include <utility>
 
 #include "ui/panels/frequency_edit.hpp"
 
 namespace specan::ui {
+namespace {
+
+constexpr int LINE_SPACING = 4;
+
+} // namespace
 
 RangeList::RangeList(std::vector<FrequencyRange> ranges, QWidget* parent)
     : QWidget(parent), ranges_(std::move(ranges)), lines_(new QVBoxLayout(this)) {
     lines_->setContentsMargins(0, 0, 0, 0);
-    lines_->setSpacing(4);
+    lines_->setSpacing(LINE_SPACING);
     rebuild();
 }
 
@@ -22,6 +28,11 @@ void RangeList::set_ranges(std::vector<FrequencyRange> ranges) {
         rebuild();
         emit ranges_changed();
     }
+}
+
+int RangeList::height_of_lines(int count) {
+    const int line = std::max(QLineEdit().sizeHint().height(), QToolButton().sizeHint().height());
+    return count * line + (count - 1) * LINE_SPACING;
 }
 
 void RangeList::rebuild() {

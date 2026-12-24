@@ -18,6 +18,7 @@
 #include <utility>
 
 #include "core/plan/radio_timing.hpp"
+#include "ui/panels/band_panel.hpp"
 #include "ui/panels/display_panel.hpp"
 #include "ui/panels/gain_panel.hpp"
 #include "ui/panels/sweep_panel.hpp"
@@ -73,6 +74,7 @@ MainWindow::MainWindow(RadioFactory open_radio, const Settings& settings, QWidge
     connect(spectrum_, &SpectrumPlot::resized, this, &MainWindow::apply_display);
 
     apply_display();
+    show_bands();
     session_.set_gain(settings_.gain);
     configure(settings_.sweep);
     run_->setChecked(true);
@@ -146,7 +148,11 @@ void MainWindow::build_side_bar() {
     gain_panel_ = new GainPanel(settings_.gain);
     display_panel_ = new DisplayPanel(settings_);
 
+    band_panel_ = new BandPanel(settings_.region, settings_.bands);
+
     connect(sweep_panel_, &SweepPanel::config_changed, this, &MainWindow::configure);
+    connect(band_panel_, &BandPanel::scan_requested, sweep_panel_, &SweepPanel::set_ranges);
+    connect(band_panel_, &BandPanel::selection_changed, this, &MainWindow::show_bands);
     connect(gain_panel_, &GainPanel::gain_changed, this, [this](const GainSettings& gain) {
         settings_.gain = gain;
         session_.set_gain(gain);
@@ -159,6 +165,7 @@ void MainWindow::build_side_bar() {
     auto* panels = new QWidget;
     auto* layout = new QVBoxLayout(panels);
     layout->addWidget(sweep_panel_);
+    layout->addWidget(band_panel_);
     layout->addWidget(gain_panel_);
     layout->addWidget(display_panel_);
     layout->addStretch();
@@ -283,6 +290,12 @@ void MainWindow::apply_display() {
     waterfall_->set_levels(settings_.levels);
     waterfall_->set_palette(settings_.palette);
     sweep_visible_->setEnabled(view_.is_zoomed() && session_.player() == nullptr);
+}
+
+void MainWindow::show_bands() {
+    settings_.region = band_panel_->region();
+    settings_.bands = band_panel_->selection();
+    spectrum_->set_bands(find_bands(settings_.region, settings_.bands));
 }
 
 void MainWindow::sweep_visible_range() {
@@ -422,6 +435,7 @@ void MainWindow::set_radio_available(bool available) {
         action->setEnabled(available);
     }
     sweep_panel_->set_radio_available(available);
+    band_panel_->set_radio_available(available);
     gain_panel_->setEnabled(available);
     apply_display();
 }

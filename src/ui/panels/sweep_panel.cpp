@@ -2,11 +2,11 @@
 
 #include <QCheckBox>
 #include <QComboBox>
-#include <QCoreApplication>
 #include <QFormLayout>
 #include <QHBoxLayout>
-#include <QMenu>
 #include <QPushButton>
+#include <QScrollArea>
+#include <algorithm>
 #include <array>
 #include <utility>
 
@@ -22,21 +22,9 @@ constexpr std::uint64_t MHZ = 1'000'000;
 constexpr std::array BIN_WIDTHS{500.0, 1e3, 2.5e3, 5e3, 10e3, 25e3, 50e3, 100e3, 250e3, 500e3};
 constexpr std::array<std::uint32_t, 6> DWELLS{1, 2, 4, 8, 16, 32};
 
-struct Preset {
-    const char* name;
-    FrequencyRange range;
-};
+constexpr int VISIBLE_RANGES = 5;
 
-constexpr std::array PRESETS{
-    Preset{QT_TRANSLATE_NOOP("Preset", "FM radio"), {88 * MHZ, 108 * MHZ}},
-    Preset{QT_TRANSLATE_NOOP("Preset", "Airband"), {118 * MHZ, 137 * MHZ}},
-    Preset{QT_TRANSLATE_NOOP("Preset", "433 MHz ISM"), {433 * MHZ, 435 * MHZ}},
-    Preset{QT_TRANSLATE_NOOP("Preset", "868 MHz ISM"), {863 * MHZ, 870 * MHZ}},
-    Preset{QT_TRANSLATE_NOOP("Preset", "915 MHz ISM"), {902 * MHZ, 928 * MHZ}},
-    Preset{QT_TRANSLATE_NOOP("Preset", "2.4 GHz ISM"), {2400 * MHZ, 2500 * MHZ}},
-    Preset{QT_TRANSLATE_NOOP("Preset", "5 GHz Wi-Fi"), {5150 * MHZ, 5895 * MHZ}},
-    Preset{QT_TRANSLATE_NOOP("Preset", "Everything"), {1 * MHZ, 6000 * MHZ}},
-};
+constexpr FrequencyRange FULL_RANGE{1 * MHZ, 6000 * MHZ};
 
 template <typename T> using Choices = std::vector<std::pair<QString, T>>;
 
@@ -92,7 +80,7 @@ SweepPanel::SweepPanel(const SweepConfig& config, QWidget* parent)
     const auto notify = [this] { emit config_changed(config_); };
 
     auto* form = new QFormLayout(this);
-    form->addRow(ranges_);
+    form->addRow(make_range_area());
     form->addRow(make_range_buttons());
     form->addRow(tr("Bin width"), make_choice(bin_width_choices(config_.bin_width_hz),
                                               config_.bin_width_hz, notify));
@@ -143,14 +131,26 @@ SweepPanel::SweepPanel(const SweepConfig& config, QWidget* parent)
     });
 }
 
+// Follows the number of ranges up to a limit, and scrolls beyond it.
+QWidget* SweepPanel::make_range_area() {
+    auto* area = new QScrollArea;
+    area->setWidget(ranges_);
+    area->setWidgetResizable(true);
+    area->setFrameShape(QFrame::NoFrame);
+    area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+
+    const auto fit_height = [this, area] {
+        const int count = static_cast<int>(ranges_->ranges().size());
+        area->setFixedHeight(RangeList::height_of_lines(std::min(count, VISIBLE_RANGES)));
+    };
+    connect(ranges_, &RangeList::ranges_changed, area, fit_height);
+    fit_height();
+    return area;
+}
+
 QWidget* SweepPanel::make_range_buttons() {
-    auto* presets = new QPushButton(tr("Presets"));
-    auto* menu = new QMenu(presets);
-    for (const Preset& preset : PRESETS) {
-        menu->addAction(QCoreApplication::translate("Preset", preset.name), this,
-                        [this, range = preset.range] { ranges_->set_ranges({range}); });
-    }
-    presets->setMenu(menu);
+    auto* full = new QPushButton(tr("Full range"));
+    connect(full, &QPushButton::clicked, this, [this] { ranges_->set_ranges({FULL_RANGE}); });
 
     auto* add = new QPushButton(tr("Add range"));
     connect(add, &QPushButton::clicked, this, [this] {
@@ -163,8 +163,8 @@ QWidget* SweepPanel::make_range_buttons() {
     auto* buttons = new QWidget;
     auto* layout = new QHBoxLayout(buttons);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(presets, 1);
     layout->addWidget(add, 1);
+    layout->addWidget(full, 1);
     return buttons;
 }
 

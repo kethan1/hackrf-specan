@@ -27,6 +27,22 @@ constexpr std::array DETECTORS{
     Choice{"peak", Detector::peak},
 };
 
+constexpr std::array REGIONS{
+    Choice{"us", Region::united_states},
+    Choice{"europe", Region::europe},
+};
+constexpr std::array CATEGORIES{
+    Choice{"cellular", BandCategory::cellular_downlink},
+    Choice{"cellular-uplink", BandCategory::cellular_uplink},
+    Choice{"wifi-ism", BandCategory::wifi_and_ism},
+    Choice{"broadcast", BandCategory::broadcast},
+    Choice{"air-marine", BandCategory::aviation_and_marine},
+    Choice{"two-way", BandCategory::two_way_radio},
+    Choice{"amateur", BandCategory::amateur_radio},
+    Choice{"navigation", BandCategory::satellite_navigation},
+};
+static_assert(CATEGORIES.size() == BAND_CATEGORIES);
+
 // Walks over the arguments and complains about values that are missing or malformed.
 class ArgumentReader {
   public:
@@ -118,11 +134,18 @@ class ArgumentReader {
 Options parse_options(std::span<const char* const> arguments) {
     Options options;
     std::vector<FrequencyRange> ranges;
+    BandSelection bands{};
 
     ArgumentReader reader(arguments);
     while (reader.next()) {
         if (reader.is("-f", "--range")) {
             ranges.push_back(reader.range());
+        } else if (reader.is("-b", "--bands")) {
+            bands[static_cast<std::size_t>(reader.choice(CATEGORIES))] = true;
+        } else if (reader.is("", "--region")) {
+            options.region = reader.choice(REGIONS);
+        } else if (reader.is("", "--list-bands")) {
+            options.list_bands = true;
         } else if (reader.is("-w", "--bin-width")) {
             options.sweep.bin_width_hz = reader.frequency(1.0);
         } else if (reader.is("-d", "--dwell")) {
@@ -167,6 +190,8 @@ Options parse_options(std::span<const char* const> arguments) {
     if (!options.record_file.empty() && !options.play_file.empty()) {
         throw UsageError("--record and --play cannot be combined");
     }
+    const std::vector<FrequencyRange> selected = to_ranges(find_bands(options.region, bands));
+    ranges.insert(ranges.end(), selected.begin(), selected.end());
     if (!ranges.empty()) {
         options.sweep.ranges = std::move(ranges);
     }
@@ -179,6 +204,11 @@ const char* usage() {
 Sweeps with a HackRF and prints the spectrum in the format of hackrf_sweep.
 
   -f, --range START:STOP   Range in MHz, or with a unit: 2.4G:2.5G. Repeatable.
+  -b, --bands SERVICE      Sweep the bands of a service: cellular, cellular-uplink,
+                           wifi-ism, broadcast, air-marine, two-way, amateur or
+                           navigation. Repeatable.
+      --region NAME        us or europe, for --bands.
+      --list-bands         Print all bands of the region.
   -w, --bin-width WIDTH    Bin width in Hz, or with a unit: 100k.
   -d, --dwell BLOCKS       Blocks of 8192 samples to combine per tuning.
       --window NAME        hann, blackman-harris, flat-top or rectangular.

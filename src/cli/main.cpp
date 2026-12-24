@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <exception>
 #include <stdexcept>
+#include <string_view>
 #include <thread>
 #include <utility>
 
@@ -48,6 +49,20 @@ void print_recording(const recording::Reader& recording) {
     const SpectrumLayout& layout = *recording.layout_of(0);
     std::fprintf(stderr, "%.1f s recorded, %u bins of %s\n", Seconds(recording.length()).count(),
                  layout.bin_count, format_frequency(layout.bin_width_hz).c_str());
+}
+
+int list_bands(Region region) {
+    for (std::size_t n = 0; n < BAND_CATEGORIES; ++n) {
+        BandSelection selection{};
+        selection[n] = true;
+        const std::string_view category = category_name(static_cast<BandCategory>(n));
+        std::printf("%.*s\n", static_cast<int>(category.size()), category.data());
+        for (const ServiceBand& band : find_bands(region, selection)) {
+            std::printf("  %-18.*s %10.7g %10.7g MHz\n", static_cast<int>(band.name.size()),
+                        band.name.data(), band.start_mhz, band.stop_mhz);
+        }
+    }
+    return 0;
 }
 
 int play(const Options& options) {
@@ -135,6 +150,9 @@ int main(int argc, char* argv[]) {
         if (options.show_help) {
             std::fputs(cli::usage(), stdout);
             return 0;
+        }
+        if (options.list_bands) {
+            return cli::list_bands(options.region);
         }
         return options.play_file.empty() ? cli::sweep(options) : cli::play(options);
     } catch (const cli::UsageError& error) {

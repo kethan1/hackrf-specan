@@ -20,6 +20,9 @@ constexpr int LABEL_GAP = 6;
 constexpr int PIXELS_PER_LEVEL_TICK = 36;
 constexpr int PIXELS_PER_FREQUENCY_TICK = 100;
 
+// Sweeps start at whole MHz.
+constexpr double RANGE_RESOLUTION_HZ = 1e6;
+
 // Readouts that change with every frame cannot be read.
 constexpr qint64 PEAK_INTERVAL_MS = 250;
 
@@ -92,6 +95,12 @@ void SpectrumPlot::set_peaks_visible(bool visible) {
     overlay_->update();
 }
 
+void SpectrumPlot::set_bands(std::vector<ServiceBand> bands) {
+    bands_ = std::move(bands);
+    band_rows_ = assign_rows(bands_);
+    overlay_->update();
+}
+
 void SpectrumPlot::resizeEvent(QResizeEvent* /*event*/) {
     canvas_->setGeometry(canvas_area());
     emit resized();
@@ -134,7 +143,8 @@ void SpectrumPlot::paintEvent(QPaintEvent* /*event*/) {
                                   std::max(1, area.width() / PIXELS_PER_FREQUENCY_TICK));
     int free_from = 0;
     for (const SpectrumAxis::Tick& tick : ticks) {
-        const QString text = frequency_label(tick.frequency_hz, step);
+        const QString text =
+            frequency_label(tick.frequency_hz, tick.is_range_start ? RANGE_RESOLUTION_HZ : step);
         const int text_width = metrics.horizontalAdvance(text);
         const int center = area.left() + static_cast<int>(tick.position * area.width());
         const int left = std::clamp(center - text_width / 2, 0, width() - text_width);
@@ -147,6 +157,9 @@ void SpectrumPlot::paintEvent(QPaintEvent* /*event*/) {
 
 void SpectrumPlot::paint_overlay(QPainter& painter) {
     paint_grid(painter);
+    if (axis_) {
+        paint_bands(painter);
+    }
     if (axis_ && peaks_are_visible_) {
         paint_peaks(painter);
     }
@@ -175,6 +188,43 @@ void SpectrumPlot::paint_grid(QPainter& painter) const {
     for (const double limit : axis_->band_limits()) {
         const int x = static_cast<int>(limit * width);
         painter.drawLine(x, 0, x, height);
+    }
+}
+
+// A labeled bar for each band at the bottom, and a tint of the spectrum above it.
+void SpectrumPlot::paint_bands(QPainter& painter) const {
+    constexpr int PADDING = 3;
+    constexpr int TINT_OPACITY = 26;
+    const QFontMetrics metrics = painter.fontMetrics();
+    const int row_height = metrics.height() + 1;
+
+    for (std::size_t n = 0; n < bands_.size(); ++n) {
+        const ServiceBand& band = bands_[n];
+        const QString name =
+            QString::fromUtf8(band.name.data(), static_cast<qsizetype>(band.name.size()));
+        const QString short_name = QString(name).remove("Band ");
+        const QColor color = colors::service(band.category);
+        QColor tint = color;
+        tint.setAlpha(TINT_OPACITY);
+
+        for (const auto& [left, right] :
+             axis_->intervals(band.start_mhz * 1e6, band.stop_mhz * 1e6)) {
+            const int x = static_cast<int>(std::lround(left * canvas_->width()));
+            const int width =
+                std::max(2, static_cast<int>(std::lround(right * canvas_->width())) - x);
+            const int y = canvas_->height() - (static_cast<int>(band_rows_[n]) + 1) * row_height;
+
+            const QRect bar(x, y, width - 1, row_height - 1);
+            painter.fillRect(QRect(x, 0, width - 1, y), tint);
+            painter.fillRect(bar, color);
+            for (const QString& label : {name, short_name}) {
+                if (metrics.horizontalAdvance(label) + 2 * PADDING <= bar.width()) {
+                    painter.setPen(Qt::white);
+                    painter.drawText(bar, Qt::AlignCenter, label);
+                    break;
+                }
+            }
+        }
     }
 }
 
@@ -217,6 +267,13 @@ void SpectrumPlot::paint_cursor(QPainter& painter) const {
 
     std::vector<std::pair<QString, QColor>> readings{
         {frequency_label(axis_->frequency_at(position), axis_layout_->bin_width_hz), Qt::white}};
+    for (const ServiceBand& band : bands_) {
+        if (band.contains(axis_->frequency_at(position))) {
+            readings.emplace_back(
+                QString::fromUtf8(band.name.data(), static_cast<qsizetype>(band.name.size())),
+                colors::service(band.category).lighter(150));
+        }
+    }
     const auto column =
         static_cast<std::size_t>(std::clamp(position, 0.0, 1.0) * axis_viewport_.columns);
     for (std::size_t n = 0; n < TRACE_KINDS; ++n) {

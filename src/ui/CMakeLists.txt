@@ -8,6 +8,7 @@ add_library(specan-ui STATIC
   canvas/spectrum_canvas.cpp
   canvas/waterfall_canvas.cpp
   main_window.cpp
+  panels/band_panel.cpp
   panels/display_panel.cpp
   panels/frequency_edit.cpp
   panels/gain_panel.cpp
