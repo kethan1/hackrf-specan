@@ -3,10 +3,13 @@
 #include <chrono>
 #include <cstdio>
 #include <functional>
+#include <memory>
 #include <random>
 #include <vector>
 
 #include "core/dsp/welch.hpp"
+#include "core/plan/sweep_plan.hpp"
+#include "display/display_pipeline.hpp"
 
 using namespace specan;
 
@@ -27,8 +30,9 @@ std::vector<IqSample> random_samples(std::size_t count) {
     return samples;
 }
 
+using Clock = std::chrono::steady_clock;
+
 double seconds_per_call(const std::function<void()>& call) {
-    using Clock = std::chrono::steady_clock;
     constexpr std::chrono::milliseconds BUDGET{300};
 
     const auto start = Clock::now();
@@ -43,8 +47,9 @@ double seconds_per_call(const std::function<void()>& call) {
 void benchmark_welch() {
     const std::vector<IqSample> samples = random_samples(BLOCK_SAMPLES);
 
-    std::printf("%-10s %12s %10s %10s\n", "FFT size", "us/block", "sweep", "stream");
-    for (const std::size_t fft_size : {40, 200, 400, 404, 800, 1000, 2000, 4000, 8000}) {
+    std::printf("Signal processing\n%-10s %12s %10s %10s\n", "FFT size", "us/block", "sweep",
+                "stream");
+    for (const std::size_t fft_size : {40, 200, 400, 404, 800, 2000, 4000, 8000}) {
         WelchEstimator welch(fft_size, WindowType::hann, Detector::average);
         const double seconds = seconds_per_call([&] {
             welch.reset();
@@ -56,8 +61,43 @@ void benchmark_welch() {
     }
 }
 
+// Sweeps of 6 GHz with every trace switched on.
+void benchmark_display() {
+    std::printf("\nDisplay\n%-10s %12s %10s %12s\n", "bins", "ms/sweep", "sweep", "ms/redraw");
+    for (const double bin_width_hz : {50e3, 2.5e3}) {
+        SweepConfig config;
+        config.ranges = {{0, 6'000'000'000}};
+        config.bin_width_hz = bin_width_hz;
+        const auto plan = std::make_shared<const SweepPlan>(make_sweep_plan(config));
+
+        DisplayPipeline pipeline;
+        DisplaySettings settings{.viewport = {.columns = 1920}, .traces = {true, true, true, true}};
+        pipeline.apply(settings);
+        pipeline.flush();
+        pipeline.begin(plan);
+
+        const std::vector<float> power(plan->fft_size / 4, 1e-7F);
+        const double sweep = seconds_per_call([&] {
+            for (const Tuning& tuning : plan->tunings) {
+                for (const BinSlice& slice : tuning.slices) {
+                    pipeline.update(slice.first_bin, power);
+                }
+            }
+            pipeline.end_sweep();
+        });
+        const double redraw = seconds_per_call([&] {
+            settings.viewport.right = settings.viewport.right == 1.0 ? 0.999 : 1.0;
+            pipeline.apply(settings);
+            pipeline.flush();
+        });
+        std::printf("%-10u %12.2f %9.1f%% %12.2f\n", plan->bin_count, sweep * 1e3,
+                    sweep / plan->sweep_seconds() * 100, redraw * 1e3);
+    }
+}
+
 } // namespace
 
 int main() {
     benchmark_welch();
+    benchmark_display();
 }

@@ -6,7 +6,7 @@
 namespace specan {
 namespace {
 
-// 1.2 s of sweeping or 0.4 s of streaming, which outlasts planning an FFT.
+// 1.2 s of sweeping or 0.4 s of streaming, enough to ride out a busy system.
 constexpr std::size_t RING_TRANSFERS = 64;
 
 } // namespace
