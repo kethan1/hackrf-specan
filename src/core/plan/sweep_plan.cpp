@@ -20,7 +20,7 @@ constexpr std::uint32_t MIN_FFT = 16;
 // Every quarter and eighth of the baseband has to be a whole number of bins.
 constexpr std::uint32_t FFT_GRANULARITY = 8;
 
-// Tones next to the centre frequency are hard to tell from the DC spike. A range this narrow fits
+// Tones next to the center frequency are hard to tell from the DC spike. A range this narrow fits
 // beside it instead.
 constexpr std::uint64_t DC_CLEARANCE_HZ = 500'000;
 constexpr std::uint64_t MAX_OFFSET_SPAN_HZ = radio::BASEBAND_FILTER_HZ / 2 - DC_CLEARANCE_HZ;

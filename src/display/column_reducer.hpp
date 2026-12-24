@@ -19,6 +19,11 @@ struct BinRange {
     }
 };
 
+enum class Extreme {
+    maximum,
+    minimum,
+};
+
 // Maps the pixel columns of a viewport onto the bins of a sweep.
 class ColumnReducer {
   public:
@@ -33,13 +38,14 @@ class ColumnReducer {
     // The columns that show any of these bins.
     [[nodiscard]] BinRange columns_showing(BinRange bins) const noexcept;
 
-    // Finds the span of values that a line through all bins covers in each column of `range`.
-    // Neighbouring columns share the value on their common edge, so the line has no gaps.
-    void reduce(std::span<const float> power, BinRange range, std::span<float> minimum,
-                std::span<float> maximum) const;
+    // Writes the extreme value of the bins in each column of `range`, so that nothing narrower than
+    // a pixel gets lost. Columns between two bins are interpolated.
+    void reduce(std::span<const float> power, Extreme extreme, BinRange range,
+                std::span<float> columns) const;
 
   private:
-    [[nodiscard]] double edge(std::size_t column) const noexcept;
+    [[nodiscard]] double edge(double column) const noexcept;
+    [[nodiscard]] std::size_t first_center_after(double position) const noexcept;
     [[nodiscard]] float interpolate(std::span<const float> power, double position) const noexcept;
 
     std::vector<std::size_t> band_starts_;

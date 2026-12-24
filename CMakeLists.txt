@@ -29,8 +29,7 @@ add_subdirectory(src/engine)
 add_subdirectory(src/cli)
 
 if (SPECAN_BUILD_GUI)
-  add_subdirectory(libs)
-  add_subdirectory(src/gui)
+  add_subdirectory(src/ui)
 endif()
 
 if (SPECAN_BUILD_TESTS)

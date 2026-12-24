@@ -41,7 +41,7 @@ std::uint64_t mix(std::uint64_t value) {
     return value ^ value >> 33;
 }
 
-std::int8_t quantise(float value) {
+std::int8_t quantize(float value) {
     return static_cast<std::int8_t>(std::clamp(std::lround(value), -128L, 127L));
 }
 
@@ -102,7 +102,7 @@ void SignalScene::render(double lo_hz, double gain_db, double time_seconds,
 
     synthesis_.execute();
     std::ranges::transform(synthesis_.output(), out.begin(), [](std::complex<float> value) {
-        return IqSample{quantise(value.real()), quantise(value.imag())};
+        return IqSample{quantize(value.real()), quantize(value.imag())};
     });
 }
 

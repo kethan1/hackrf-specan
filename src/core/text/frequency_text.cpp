@@ -16,7 +16,7 @@ struct Unit {
 
 constexpr std::array UNITS{Unit{'g', 1e9}, Unit{'m', 1e6}, Unit{'k', 1e3}};
 
-std::string normalise(std::string_view text) {
+std::string normalize(std::string_view text) {
     std::string result;
     for (const char character : text) {
         const auto byte = static_cast<unsigned char>(character);
@@ -30,7 +30,7 @@ std::string normalise(std::string_view text) {
 } // namespace
 
 std::optional<double> parse_frequency(std::string_view text, double default_unit_hz) {
-    const std::string input = normalise(text);
+    const std::string input = normalize(text);
 
     double value = 0.0;
     const auto [end, error] = std::from_chars(input.data(), input.data() + input.size(), value);

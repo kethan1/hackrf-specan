@@ -36,14 +36,11 @@ struct Peak {
 
 // What the screen shows: one entry per pixel column, whatever the resolution of the sweep.
 struct DisplayFrame {
-    struct Trace {
-        std::vector<float> minimum_db;
-        std::vector<float> maximum_db;
-    };
+    // The level of each column in decibels, or nothing if the trace is not selected.
+    using Trace = std::vector<float>;
 
     std::shared_ptr<const SweepPlan> plan;
     Viewport viewport;
-    // Traces that are not selected are empty.
     std::array<Trace, TRACE_KINDS> traces;
     std::vector<Peak> peaks;
     WaterfallImage waterfall;

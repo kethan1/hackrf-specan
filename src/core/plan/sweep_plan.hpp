@@ -22,11 +22,11 @@ struct Tuning {
     // The frequency the firmware reports in the header of each block.
     std::uint64_t frequency_hz = 0;
     std::array<BinSlice, 2> slices;
-    // The sweep bin at the centre of the baseband, if it is used.
+    // The sweep bin at the center of the baseband, if it is used.
     std::optional<std::uint32_t> dc_bin;
 };
 
-// A contiguous stretch of spectrum. Frequencies refer to bin centres.
+// A contiguous stretch of spectrum. Frequencies refer to bin centers.
 struct Band {
     double start_hz;
     std::uint32_t first_bin;

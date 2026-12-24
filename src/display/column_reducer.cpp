@@ -22,15 +22,17 @@ ColumnReducer::ColumnReducer(const SweepPlan& plan, const Viewport& viewport)
     }
 }
 
-double ColumnReducer::edge(std::size_t column) const noexcept {
-    return origin_ + bins_per_column_ * static_cast<double>(column);
+double ColumnReducer::edge(double column) const noexcept {
+    return origin_ + bins_per_column_ * column;
 }
 
 BinRange ColumnReducer::bins(std::size_t column) const noexcept {
     const double last_bin = static_cast<double>(bin_count_ - 1);
-    const auto first = static_cast<std::size_t>(std::clamp(edge(column), 0.0, last_bin));
-    const auto last = static_cast<std::size_t>(std::clamp(
-        std::ceil(edge(column + 1) - EDGE_TOLERANCE), 1.0, static_cast<double>(bin_count_)));
+    const auto first =
+        static_cast<std::size_t>(std::clamp(edge(static_cast<double>(column)), 0.0, last_bin));
+    const auto last = static_cast<std::size_t>(
+        std::clamp(std::ceil(edge(static_cast<double>(column + 1)) - EDGE_TOLERANCE), 1.0,
+                   static_cast<double>(bin_count_)));
     return {first, std::max(last, first + 1)};
 }
 
@@ -39,47 +41,38 @@ BinRange ColumnReducer::columns_showing(BinRange bins) const noexcept {
         const double column = (bin - origin_) / bins_per_column_;
         return static_cast<std::size_t>(std::clamp(column, 0.0, static_cast<double>(columns_)));
     };
-    // Lines to a bin start at the centre of the one before it.
+    // Lines to a bin start at the center of the one before it.
     const auto first = static_cast<double>(bins.first) - 1.0;
     const auto last = static_cast<double>(bins.last) + 1.0;
     return {to_column(first), std::min(to_column(last) + 1, columns_)};
 }
 
-void ColumnReducer::reduce(std::span<const float> power, BinRange range, std::span<float> minimum,
-                           std::span<float> maximum) const {
-    if (range.first >= range.last) {
-        return;
-    }
-
-    float left = interpolate(power, edge(range.first));
+void ColumnReducer::reduce(std::span<const float> power, Extreme extreme, BinRange range,
+                           std::span<float> columns) const {
     for (std::size_t column = range.first; column < range.last; ++column) {
-        const float right = interpolate(power, edge(column + 1));
-        float low = std::min(left, right);
-        float high = std::max(left, right);
+        const auto position = static_cast<double>(column);
+        const std::size_t first = first_center_after(edge(position));
+        const std::size_t last = first_center_after(edge(position + 1.0));
 
-        const auto limit = static_cast<double>(bin_count_);
-        const auto first_centre =
-            static_cast<std::size_t>(std::clamp(std::ceil(edge(column) - 0.5), 0.0, limit));
-        const auto last_centre =
-            static_cast<std::size_t>(std::clamp(std::ceil(edge(column + 1) - 0.5), 0.0, limit));
-        if (first_centre < last_centre) {
-            const kernels::MinMax inside =
-                kernels::min_max(power.subspan(first_centre, last_centre - first_centre));
-            low = std::min(low, inside.min);
-            high = std::max(high, inside.max);
+        if (first < last) {
+            const kernels::MinMax values = kernels::min_max(power.subspan(first, last - first));
+            columns[column] = extreme == Extreme::maximum ? values.max : values.min;
+        } else {
+            columns[column] = interpolate(power, edge(position + 0.5));
         }
-
-        minimum[column] = low;
-        maximum[column] = high;
-        left = right;
     }
 }
 
-// The value at a position where bin n is centred on n + 0.5.
+std::size_t ColumnReducer::first_center_after(double position) const noexcept {
+    return static_cast<std::size_t>(
+        std::clamp(std::ceil(position - 0.5), 0.0, static_cast<double>(bin_count_)));
+}
+
+// The value at a position where bin n is centered on n + 0.5.
 float ColumnReducer::interpolate(std::span<const float> power, double position) const noexcept {
-    const double centred = std::clamp(position - 0.5, 0.0, static_cast<double>(power.size() - 1));
-    const auto below = static_cast<std::size_t>(centred);
-    const auto fraction = static_cast<float>(centred - static_cast<double>(below));
+    const double centered = std::clamp(position - 0.5, 0.0, static_cast<double>(power.size() - 1));
+    const auto below = static_cast<std::size_t>(centered);
+    const auto fraction = static_cast<float>(centered - static_cast<double>(below));
     if (below + 1 == power.size()) {
         return power[below];
     }

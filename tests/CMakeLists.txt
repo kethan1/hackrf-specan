@@ -30,6 +30,7 @@ specan_add_tests(display-tests
     display/column_reducer_test.cpp
     display/display_pipeline_test.cpp
     display/peak_finder_test.cpp
+    display/spectrum_axis_test.cpp
     display/trace_set_test.cpp
     display/waterfall_history_test.cpp
   LIBRARIES specan-display
@@ -46,3 +47,13 @@ specan_add_tests(cli-tests
   SOURCES cli/options_test.cpp
   LIBRARIES specan-cli-options
 )
+
+if (SPECAN_BUILD_GUI)
+  specan_add_tests(ui-tests
+    SOURCES
+      ui/session_test.cpp
+      ui/settings_test.cpp
+      ui/view_state_test.cpp
+    LIBRARIES specan-ui
+  )
+endif()

@@ -21,7 +21,7 @@ struct Emitter {
 
 [[nodiscard]] std::vector<Emitter> make_demo_emitters();
 
-// Synthesises what a HackRF would receive from a set of transmitters.
+// Synthesizes what a HackRF would receive from a set of transmitters.
 class SignalScene {
   public:
     explicit SignalScene(std::vector<Emitter> emitters, std::uint64_t seed = 1);

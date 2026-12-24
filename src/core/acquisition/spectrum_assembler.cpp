@@ -37,7 +37,7 @@ void SpectrumAssembler::consume_sweep(std::span<const std::byte> transfer) {
             continue;
         }
         if (*tuning != tuning_) {
-            resynchronise(*tuning);
+            resynchronize(*tuning);
         }
 
         stats_.peak_magnitude =
@@ -82,7 +82,7 @@ std::optional<std::size_t> SpectrumAssembler::find_tuning(std::uint64_t frequenc
     return static_cast<std::size_t>(found - tunings.begin());
 }
 
-void SpectrumAssembler::resynchronise(std::size_t tuning) {
+void SpectrumAssembler::resynchronize(std::size_t tuning) {
     const std::size_t count = plan_->tunings.size();
     stats_.missed_tunings += (tuning + count - tuning_) % count;
 
@@ -129,7 +129,7 @@ void SpectrumAssembler::finish_sweep() {
     consumer_.end_sweep();
 }
 
-// The receiver's DC offset looks like a carrier at the centre frequency.
+// The receiver's DC offset looks like a carrier at the center frequency.
 void SpectrumAssembler::bridge_dc_spike(std::span<float> power, std::size_t center) const {
     const std::size_t reach = main_lobe_half_width(plan_->window) + 1;
     if (center < reach || center + reach >= power.size()) {

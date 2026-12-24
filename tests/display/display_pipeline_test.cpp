@@ -40,10 +40,10 @@ TEST_CASE("a frame shows the sweep at the size of the viewport", "[pipeline]") {
     const DisplayFrame* frame = pipeline.take_frame();
     REQUIRE(frame != nullptr);
     CHECK(frame->plan == plan);
-    REQUIRE(trace(*frame, TraceKind::live).maximum_db.size() == 40);
-    CHECK_THAT(trace(*frame, TraceKind::live).maximum_db[15], WithinAbs(-20.0, 0.01));
-    CHECK_THAT(trace(*frame, TraceKind::live).maximum_db[30], WithinAbs(-90.0, 0.01));
-    CHECK(trace(*frame, TraceKind::max_hold).maximum_db.empty());
+    REQUIRE(trace(*frame, TraceKind::live).size() == 40);
+    CHECK_THAT(trace(*frame, TraceKind::live)[15], WithinAbs(-20.0, 0.01));
+    CHECK_THAT(trace(*frame, TraceKind::live)[30], WithinAbs(-90.0, 0.01));
+    CHECK(trace(*frame, TraceKind::max_hold).empty());
     REQUIRE(frame->peaks.size() == 1);
     CHECK(frame->peaks[0].frequency_hz == plan->frequency_at(30));
     CHECK(frame->waterfall.row_count == 1);
@@ -64,8 +64,8 @@ TEST_CASE("a frozen display follows the viewport but not the data", "[pipeline]"
 
     const DisplayFrame* frame = pipeline.take_frame();
     REQUIRE(frame != nullptr);
-    REQUIRE(trace(*frame, TraceKind::live).maximum_db.size() == 64);
-    CHECK_THAT(trace(*frame, TraceKind::live).maximum_db[5], WithinAbs(-30.0, 0.01));
+    REQUIRE(trace(*frame, TraceKind::live).size() == 64);
+    CHECK_THAT(trace(*frame, TraceKind::live)[5], WithinAbs(-30.0, 0.01));
 }
 
 TEST_CASE("a new plan starts from scratch", "[pipeline]") {
@@ -81,7 +81,7 @@ TEST_CASE("a new plan starts from scratch", "[pipeline]") {
     const DisplayFrame* frame = pipeline.take_frame();
     REQUIRE(frame != nullptr);
     CHECK(frame->plan == wider);
-    CHECK_THAT(trace(*frame, TraceKind::max_hold).maximum_db[0], WithinAbs(-30.0, 0.01));
+    CHECK_THAT(trace(*frame, TraceKind::max_hold)[0], WithinAbs(-30.0, 0.01));
 }
 
 TEST_CASE("frames survive being read while others are written", "[pipeline]") {
@@ -102,7 +102,7 @@ TEST_CASE("frames survive being read while others are written", "[pipeline]") {
     int frames = 0;
     while (!done || frames == 0) {
         if (const DisplayFrame* frame = pipeline.take_frame()) {
-            const auto [low, high] = std::ranges::minmax(trace(*frame, TraceKind::live).maximum_db);
+            const auto [low, high] = std::ranges::minmax(trace(*frame, TraceKind::live));
             torn = torn || low != high;
             ++frames;
         }

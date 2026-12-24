@@ -1,50 +1,61 @@
 # HackRF Specan
 
-HackRF Specan is a native spectrum analyzer for the [HackRF One](https://greatscottgadgets.com/hackrf/one).
+A native spectrum analyzer for the [HackRF One](https://greatscottgadgets.com/hackrf/one).
 
-## Rationale
-
-While other spectrum analyzers exist for the HackRF (e.g. [pavsa/hackrf-spectrum-analyzer](https://github.com/pavsa/hackrf-spectrum-analyzer), this project is a C++ rewrite that aims to be more robust and maintainable, mainly by utilizing the `hackrf_sweeper` library rather than applying patch files to the `hackrf_sweep` tool.
+- Sweeps up to 6 GHz in 0.74 s, or 0.49 s in fast mode
+- Receives ranges of up to 15 MHz in real time, without gaps
+- Averages every sample the HackRF delivers, not one FFT per tuning
+- Live, average, max hold and min hold traces, waterfall, zoom, peak labels
+- Several frequency ranges side by side
+- `specan-cli` for sweeping without a GUI
 
 ## Building
 
-Only Ubuntu 26.04 has been tested. Bug reports and PRs for other Linux distributions or OSes and absolutely welcome!
-
-CMake 3.21 or newer, a C++20 compiler, Qt 6, libhackrf, libusb 1.0, and FFTW 3 are required dependencies for building. On Debian or Ubuntu:
+You need CMake 3.21, a C++20 compiler, Qt 6.8, libhackrf and FFTW 3. On Ubuntu 26.04, the only system tested so far:
 
 ```sh
-sudo apt install build-essential cmake pkg-config qt6-base-dev qt6-svg-dev \
-    libhackrf-dev libusb-1.0-0-dev libfftw3-dev
-```
+sudo apt install build-essential cmake pkg-config qt6-base-dev qt6-base-private-dev \
+    qt6-shadertools-dev libhackrf-dev libfftw3-dev catch2
 
-Qwt and `hackrf_sweeper` are git submodules, so ensure they are cloned with:
-
-```sh
-git clone --recurse-submodules https://github.com/kethan1/hackrf-specan
-```
-
-Or with in an existing clone:
-
-```sh
-git submodule update --init --recursive
-```
-
-Then build with:
-
-```sh
-cd hackrf-specan
 cmake -B build
 cmake --build build -j"$(nproc)"
+ctest --test-dir build
 ```
+
+| Option | Default | |
+| --- | --- | --- |
+| `SPECAN_BUILD_GUI` | `ON` | Without it, Qt is not needed |
+| `SPECAN_BUILD_TESTS` | `ON` | Without it, Catch2 is not needed |
+| `SPECAN_BUILD_BENCH` | `OFF` | Builds `specan-bench` |
+| `SPECAN_SANITIZE` | | For example `thread` or `address,undefined` |
 
 ## Usage
 
 ```sh
 ./build/hackrf-specan
+./build/specan-cli --range 2.4G:2.5G --bin-width 100k --sweeps 10 > sweep.csv
 ```
 
-If the HackRF is not found, check that `hackrf_info` (from the `hackrf` package) works as your user.
+Both take `--simulate` to run without a HackRF.
+
+Scroll to zoom, drag to pan, and double-click to see everything again.
+
+If you have no permission to use the HackRF, install the udev rules (`sudo apt install libhackrf0`) and plug it in again.
+
+## Code
+
+Each layer only uses the ones below it.
+
+| Directory | |
+| --- | --- |
+| `src/ui`, `src/cli` | The two programs |
+| `src/engine` | Threads, radio supervision |
+| `src/display` | Traces, waterfall and axes, reduced to pixels |
+| `src/device` | HackRF and simulated radio |
+| `src/core` | Sweep planning and signal processing |
+
+Run `./format.sh` before you commit.
 
 ## Acknowledgements
 
-The project builds on [hackrf_sweeper](https://github.com/subreception/hackrf_sweeper), [Qt] (https://www.qt.io), [Qwt](https://qwt.sourceforge.io), and [FFTW](https://www.fftw.org), and takes inspiration from [hackrf-spectrum-analyzer](https://github.com/pavsa/hackrf-spectrum-analyzer).
+Inspired by [hackrf_sweep](https://github.com/greatscottgadgets/hackrf) and [hackrf-spectrum-analyzer](https://github.com/pavsa/hackrf-spectrum-analyzer). Built with [Qt](https://www.qt.io) and [FFTW](https://www.fftw.org).

@@ -109,9 +109,7 @@ void DisplayPipeline::rebuild_view() {
     waterfall_.set_view(view_);
 
     for (std::size_t n = 0; n < TRACE_KINDS; ++n) {
-        const std::size_t size = settings_.traces[n] ? view_.columns() : 0;
-        columns_[n].minimum_db.resize(size);
-        columns_[n].maximum_db.resize(size);
+        columns_[n].resize(settings_.traces[n] ? view_.columns() : 0);
     }
     redraw();
 }
@@ -134,13 +132,12 @@ void DisplayPipeline::reduce_changed_columns() {
         if (!settings_.traces[n]) {
             continue;
         }
-        DisplayFrame::Trace& trace = columns_[n];
-        view_.reduce(traces_.power(static_cast<TraceKind>(n)), columns, trace.minimum_db,
-                     trace.maximum_db);
-        for (std::vector<float>* values : {&trace.minimum_db, &trace.maximum_db}) {
-            const auto changed = std::span(*values).subspan(columns.first, columns.size());
-            kernels::to_decibels(changed, changed);
-        }
+        const auto kind = static_cast<TraceKind>(n);
+        view_.reduce(traces_.power(kind),
+                     kind == TraceKind::min_hold ? Extreme::minimum : Extreme::maximum, columns,
+                     columns_[n]);
+        const auto changed = std::span(columns_[n]).subspan(columns.first, columns.size());
+        kernels::to_decibels(changed, changed);
     }
 }
 
@@ -165,7 +162,7 @@ std::vector<Peak> DisplayPipeline::find_peaks() const {
     const TraceKind source = settings_.traces[static_cast<std::size_t>(TraceKind::average)]
                                  ? TraceKind::average
                                  : TraceKind::live;
-    const std::vector<float>& levels = columns_[static_cast<std::size_t>(source)].maximum_db;
+    const DisplayFrame::Trace& levels = columns_[static_cast<std::size_t>(source)];
 
     std::vector<Peak> peaks;
     for (const PeakColumn& peak : specan::find_peaks(levels, MAX_PEAKS, PEAK_EXCURSION_DB)) {

@@ -22,11 +22,11 @@ void check(int result, std::string_view action) {
     }
 }
 
-// Keeps libhackrf initialised from its first use until the process ends.
+// Keeps libhackrf initialized from its first use until the process ends.
 void ensure_library() {
     static const struct Library {
         Library() {
-            check(hackrf_init(), "initialise libhackrf");
+            check(hackrf_init(), "initialize libhackrf");
         }
         ~Library() {
             hackrf_exit();

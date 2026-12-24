@@ -12,7 +12,7 @@ enum class FftDirection {
     inverse,
 };
 
-// An unnormalised complex transform that owns its aligned buffers.
+// An unnormalized complex transform that owns its aligned buffers.
 class Fft {
   public:
     explicit Fft(std::size_t size, FftDirection direction = FftDirection::forward);

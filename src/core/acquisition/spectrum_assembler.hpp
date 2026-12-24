@@ -36,7 +36,7 @@ class SpectrumAssembler {
     void consume_stream(std::span<const IqSample> samples);
 
     [[nodiscard]] std::optional<std::size_t> find_tuning(std::uint64_t frequency_hz) const;
-    void resynchronise(std::size_t tuning);
+    void resynchronize(std::size_t tuning);
     void finish_tuning();
     void finish_sweep();
     void bridge_dc_spike(std::span<float> power, std::size_t center) const;
