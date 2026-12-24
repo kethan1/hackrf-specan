@@ -20,8 +20,7 @@ constexpr std::uint32_t MIN_FFT = 16;
 // Every quarter and eighth of the baseband has to be a whole number of bins.
 constexpr std::uint32_t FFT_GRANULARITY = 8;
 
-// Tones next to the center frequency are hard to tell from the DC spike. A range this narrow fits
-// beside it instead.
+// Flicker noise raises the floor next to the center frequency. Narrow ranges fit beside it.
 constexpr std::uint64_t DC_CLEARANCE_HZ = 500'000;
 constexpr std::uint64_t MAX_OFFSET_SPAN_HZ = radio::BASEBAND_FILTER_HZ / 2 - DC_CLEARANCE_HZ;
 
@@ -130,7 +129,6 @@ void add_clean_step(SweepPlan& plan, std::uint64_t start_hz) {
         plan.tunings.push_back({
             .frequency_hz = start_hz + half * radio::SAMPLE_RATE_HZ / 4,
             .slices = {{{lower, first, quarter}, {upper, first + 2 * quarter, quarter}}},
-            .dc_bin = std::nullopt,
         });
     }
     plan.bin_count += plan.fft_size;
@@ -143,7 +141,6 @@ void add_fast_step(SweepPlan& plan, std::uint64_t start_hz) {
     plan.tunings.push_back({
         .frequency_hz = start_hz,
         .slices = {{{plan.fft_size - half, first, half}, {0, first + half, half}}},
-        .dc_bin = first + half,
     });
     plan.bin_count += 2 * half;
 }
@@ -191,11 +188,10 @@ SweepPlan make_realtime_plan(const SweepConfig& config) {
     const auto below_dc = std::min(count, static_cast<std::uint32_t>(-first));
     const auto wrapped = static_cast<std::uint32_t>(first + plan.fft_size);
 
-    Tuning tuning{.frequency_hz = plan.center_hz, .slices = {}, .dc_bin = std::nullopt};
+    Tuning tuning{.frequency_hz = plan.center_hz, .slices = {}};
     tuning.slices[0] = {wrapped, 0, below_dc};
     if (count > below_dc) {
         tuning.slices[1] = {0, below_dc, count - below_dc};
-        tuning.dc_bin = below_dc;
     }
 
     plan.bin_count = count;

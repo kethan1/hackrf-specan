@@ -25,7 +25,7 @@ class Fft {
         return size_;
     }
     [[nodiscard]] std::span<std::complex<float>> input() noexcept;
-    [[nodiscard]] std::span<const std::complex<float>> output() const noexcept;
+    [[nodiscard]] std::span<std::complex<float>> output() noexcept;
 
     void execute() noexcept;
 

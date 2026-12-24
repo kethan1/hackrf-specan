@@ -39,7 +39,6 @@ class SpectrumAssembler {
     void resynchronize(std::size_t tuning);
     void finish_tuning();
     void finish_sweep();
-    void bridge_dc_spike(std::span<float> power, std::size_t center) const;
 
     std::shared_ptr<const SweepPlan> plan_;
     SpectrumConsumer& consumer_;

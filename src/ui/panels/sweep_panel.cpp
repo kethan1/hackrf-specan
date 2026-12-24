@@ -111,8 +111,8 @@ SweepPanel::SweepPanel(const SweepConfig& config, QWidget* parent)
     auto* style = make_choice<SweepStyle>(
         {{tr("Clean"), SweepStyle::clean}, {tr("Fast (1.5×)"), SweepStyle::fast}}, config_.style,
         notify);
-    style->setToolTip(tr("Fast uses the center of each tuning too, where the HackRF adds an "
-                         "artifact every 15 MHz."));
+    style->setToolTip(tr("Fast uses the center of each tuning too, where the noise is slightly "
+                         "higher. That is a narrow spot every 15 MHz."));
     form->addRow(tr("Sweep"), style);
 
     auto* realtime = new QCheckBox(tr("Real time up to 15 MHz"));

@@ -75,15 +75,6 @@ TEST_CASE("a carrier shows up at its frequency", "[assembler]") {
     CHECK_THAT(test::decibels(consumer.power[consumer.strongest_bin()]), WithinAbs(0.0, 0.1));
 }
 
-TEST_CASE("the DC spike is bridged", "[assembler]") {
-    const auto plan = plan_for({2400 * MHZ, 2415 * MHZ}, SweepStyle::fast);
-    test::SpectrumRecorder consumer;
-    SpectrumAssembler assembler(plan, consumer);
-    assembler.consume(sweep_block(*plan, plan->tunings.front(), 2'407'500'000.0));
-
-    CHECK(test::decibels(consumer.power[consumer.strongest_bin()]) < -60.0);
-}
-
 TEST_CASE("a dwell collects several blocks per tuning", "[assembler]") {
     const auto plan = plan_for({2400 * MHZ, 2420 * MHZ}, SweepStyle::clean, 3);
     test::SpectrumRecorder consumer;

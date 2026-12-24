@@ -35,6 +35,20 @@ void apply_window(std::span<const IqSample> samples, std::span<const float> wind
 }
 
 SPECAN_KERNEL
+std::complex<float> mean(std::span<const IqSample> samples) {
+    assert(samples.size() < std::size_t{1} << 24); // keeps the sums within 32 bits
+
+    std::int32_t sum_i = 0;
+    std::int32_t sum_q = 0;
+    for (const IqSample& sample : samples) {
+        sum_i += sample.i;
+        sum_q += sample.q;
+    }
+    const auto count = static_cast<float>(std::max<std::size_t>(samples.size(), 1));
+    return {static_cast<float>(sum_i) / count, static_cast<float>(sum_q) / count};
+}
+
+SPECAN_KERNEL
 void add_power(std::span<const std::complex<float>> spectrum, std::span<float> power) {
     assert(spectrum.size() == power.size());
 

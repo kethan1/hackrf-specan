@@ -116,14 +116,13 @@ TEST_CASE("a narrow range is received in real time", "[plan]") {
     SECTION("around the center frequency if it is wide") {
         const SweepPlan plan = make_sweep_plan(config);
         REQUIRE(plan.is_realtime());
-        REQUIRE(plan.tunings.front().dc_bin.has_value());
-        CHECK_THAT(plan.frequency_at(*plan.tunings.front().dc_bin), WithinAbs(106e6, 1.0));
+        CHECK(plan.center_hz == 106 * MHZ);
         check_bins_are_tiled(plan);
     }
     SECTION("beside the center frequency if it fits") {
         config.ranges = {{100 * MHZ, 102 * MHZ}};
         const SweepPlan plan = make_sweep_plan(config);
-        CHECK_FALSE(plan.tunings.front().dc_bin.has_value());
+        CHECK(plan.center_hz > 102 * MHZ);
         CHECK_THAT(plan.frequency_at(0), WithinAbs(100e6, plan.bin_width_hz));
         CHECK_THAT(plan.frequency_at(plan.bin_count - 1), WithinAbs(102e6, plan.bin_width_hz));
         check_bins_are_tiled(plan);

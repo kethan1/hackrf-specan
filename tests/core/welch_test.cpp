@@ -9,6 +9,7 @@
 
 using namespace specan;
 using Catch::Matchers::WithinAbs;
+using Catch::Matchers::WithinRel;
 
 namespace {
 
@@ -62,7 +63,7 @@ TEST_CASE("averaging a whole block tames the noise", "[welch]") {
     CHECK(deviation(8187) < 1.2);
 }
 
-TEST_CASE("a split stream gives the same estimate as a whole one", "[welch]") {
+TEST_CASE("the estimate continues where the last call stopped", "[welch]") {
     const auto samples = test::noise(6000, 20.0);
 
     WelchEstimator whole(400, WindowType::hann, Detector::average);
@@ -74,5 +75,24 @@ TEST_CASE("a split stream gives the same estimate as a whole one", "[welch]") {
     split.accumulate(view.subspan(next));
 
     REQUIRE(split.segments() == whole.segments());
-    CHECK(std::ranges::equal(split.power(), whole.power()));
+    // The bins around DC depend on the offset, which is measured separately for each call.
+    for (std::size_t bin = 2; bin < 399; ++bin) {
+        CHECK_THAT(split.power()[bin], WithinRel(whole.power()[bin], 1e-3F));
+    }
+}
+
+TEST_CASE("a DC offset leaves no spike", "[welch]") {
+    auto samples = test::noise(8187, 3.0);
+    for (IqSample& sample : samples) {
+        sample.i = static_cast<std::int8_t>(sample.i + 20);
+        sample.q = static_cast<std::int8_t>(sample.q - 7);
+    }
+
+    const auto window = GENERATE(WindowType::rectangular, WindowType::hann,
+                                 WindowType::blackman_harris, WindowType::flat_top);
+    WelchEstimator welch(400, window, Detector::average);
+    welch.accumulate(samples);
+    for (const std::size_t bin : {0U, 1U, 2U, 4U, 396U, 399U}) {
+        CHECK(power_db(welch, bin) < power_db(welch, 100) + 3.0);
+    }
 }

@@ -174,8 +174,8 @@ Sweeps with a HackRF and prints the spectrum in the format of hackrf_sweep.
   -d, --dwell BLOCKS       Blocks of 8192 samples to combine per tuning.
       --window NAME        hann, blackman-harris, flat-top or rectangular.
       --detector NAME      average or peak.
-      --fast               Sweep 1.5 times faster, with artifacts at the center
-                           of each tuning.
+      --fast               Sweep 1.5 times faster, with slightly more noise at
+                           the center of each tuning.
       --no-realtime        Sweep even if the range fits into one tuning.
 
   -l, --lna DB             0 to 40 in steps of 8.

@@ -9,7 +9,7 @@ struct GainSettings {
     static constexpr int VGA_STEP_DB = 2;
     static constexpr int AMP_DB = 14;
 
-    int lna_db = 24;
+    int lna_db = 32;
     int vga_db = 20;
     bool amp = false;
     bool antenna_power = false;

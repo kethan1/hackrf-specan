@@ -20,6 +20,8 @@ struct MinMax {
 void apply_window(std::span<const IqSample> samples, std::span<const float> window,
                   std::span<std::complex<float>> out);
 
+[[nodiscard]] std::complex<float> mean(std::span<const IqSample> samples);
+
 void add_power(std::span<const std::complex<float>> spectrum, std::span<float> power);
 void max_power(std::span<const std::complex<float>> spectrum, std::span<float> power);
 

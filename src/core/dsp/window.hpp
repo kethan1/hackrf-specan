@@ -20,7 +20,7 @@ enum class WindowType {
 // Width in bins of the ideal filter that would pass the same noise power.
 [[nodiscard]] double noise_bandwidth(const std::vector<double>& window);
 
-// Bins on each side of a tone that its main lobe spreads into.
+// The bins on each side of a tone that it spreads into, including its own.
 [[nodiscard]] std::size_t main_lobe_half_width(WindowType type);
 
 } // namespace specan

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <complex>
 #include <cstddef>
 #include <span>
 #include <vector>
@@ -20,8 +21,8 @@ class WelchEstimator {
   public:
     WelchEstimator(std::size_t fft_size, WindowType window, Detector detector);
 
-    // Adds every whole segment in `samples` and returns the offset at which the next one starts,
-    // so that a caller with contiguous blocks can carry the remainder over.
+    // Adds every whole segment in `samples`, without their DC offset, which would look like a
+    // carrier at the center frequency. Returns where the next segment starts.
     std::size_t accumulate(std::span<const IqSample> samples);
 
     // The raw estimate, in FFT order. Multiplied by scale(), a full-scale tone has power 1.
@@ -40,8 +41,12 @@ class WelchEstimator {
     void reset() noexcept;
 
   private:
+    void remove_offset(std::complex<float> offset) noexcept;
+
     Fft fft_;
     std::vector<float> window_;
+    // The transform of the window, from DC to the last bin that is not zero.
+    std::vector<float> window_spectrum_;
     std::vector<float> power_;
     Detector detector_;
     float tone_scale_;

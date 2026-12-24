@@ -55,16 +55,11 @@ void SpectrumAssembler::consume_stream(std::span<const IqSample> samples) {
     pending_.insert(pending_.end(), samples.begin(), samples.end());
     std::span<const IqSample> remaining(pending_);
 
-    while (remaining.size() >= plan_->fft_size) {
-        const std::size_t missing_segments = segments_per_update_ - welch_.segments();
-        const std::size_t wanted = plan_->fft_size + (missing_segments - 1) * welch_.hop();
-
-        const std::size_t used =
-            welch_.accumulate(remaining.first(std::min(wanted, remaining.size())));
-        remaining = remaining.subspan(used);
-        if (welch_.segments() == segments_per_update_) {
-            finish_tuning();
-        }
+    const std::size_t samples_per_update =
+        plan_->fft_size + (segments_per_update_ - 1) * welch_.hop();
+    while (remaining.size() >= samples_per_update) {
+        remaining = remaining.subspan(welch_.accumulate(remaining.first(samples_per_update)));
+        finish_tuning();
     }
     pending_.erase(pending_.begin(), pending_.end() - std::ssize(remaining));
 }
@@ -97,23 +92,13 @@ void SpectrumAssembler::resynchronize(std::size_t tuning) {
 void SpectrumAssembler::finish_tuning() {
     const Tuning& tuning = plan_->tunings[tuning_];
 
-    std::size_t filled = 0;
-    for (const BinSlice& slice : tuning.slices) {
-        kernels::scale(welch_.power().subspan(slice.fft_bin, slice.count), welch_.scale(),
-                       std::span(scratch_).subspan(filled, slice.count));
-        filled += slice.count;
-    }
-    if (tuning.dc_bin) {
-        bridge_dc_spike(std::span(scratch_).first(filled),
-                        *tuning.dc_bin - tuning.slices.front().first_bin);
-    }
-
-    std::size_t offset = 0;
     for (const BinSlice& slice : tuning.slices) {
         if (slice.count > 0) {
-            consumer_.update(slice.first_bin, std::span(scratch_).subspan(offset, slice.count));
+            const auto power = std::span(scratch_).first(slice.count);
+            kernels::scale(welch_.power().subspan(slice.fft_bin, slice.count), welch_.scale(),
+                           power);
+            consumer_.update(slice.first_bin, power);
         }
-        offset += slice.count;
     }
 
     welch_.reset();
@@ -127,21 +112,6 @@ void SpectrumAssembler::finish_tuning() {
 void SpectrumAssembler::finish_sweep() {
     ++stats_.sweeps;
     consumer_.end_sweep();
-}
-
-// The receiver's DC offset looks like a carrier at the center frequency.
-void SpectrumAssembler::bridge_dc_spike(std::span<float> power, std::size_t center) const {
-    const std::size_t reach = main_lobe_half_width(plan_->window) + 1;
-    if (center < reach || center + reach >= power.size()) {
-        return;
-    }
-
-    const std::size_t left = center - reach;
-    const std::size_t right = center + reach;
-    const float step = (power[right] - power[left]) / static_cast<float>(right - left);
-    for (std::size_t n = left + 1; n < right; ++n) {
-        power[n] = power[left] + step * static_cast<float>(n - left);
-    }
 }
 
 } // namespace specan

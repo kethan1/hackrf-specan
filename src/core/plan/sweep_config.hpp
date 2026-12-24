@@ -16,7 +16,7 @@ struct FrequencyRange {
 };
 
 enum class SweepStyle {
-    // Skips the center of the baseband, at 10 MHz per tuning. Free of DC and image artifacts.
+    // Skips the center of the baseband with its flicker noise, at 10 MHz per tuning.
     clean,
     // Uses the whole filter passband, at 15 MHz per tuning.
     fast,

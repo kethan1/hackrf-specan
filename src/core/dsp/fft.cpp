@@ -69,8 +69,8 @@ std::span<std::complex<float>> Fft::input() noexcept {
     return {reinterpret_cast<std::complex<float>*>(plan_->input.get()), size_};
 }
 
-std::span<const std::complex<float>> Fft::output() const noexcept {
-    return {reinterpret_cast<const std::complex<float>*>(plan_->output.get()), size_};
+std::span<std::complex<float>> Fft::output() noexcept {
+    return {reinterpret_cast<std::complex<float>*>(plan_->output.get()), size_};
 }
 
 void Fft::execute() noexcept {
