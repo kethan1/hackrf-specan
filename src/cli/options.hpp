@@ -6,9 +6,9 @@
 #include <span>
 #include <stdexcept>
 
-#include "core/bandplan/band_plan.hpp"
 #include "core/plan/sweep_config.hpp"
 #include "device/gain_settings.hpp"
+#include "specan/core/bandplan/band_plan.hpp"
 
 namespace specan::cli {
 

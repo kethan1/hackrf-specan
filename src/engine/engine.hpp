@@ -2,11 +2,11 @@
 
 #include <functional>
 
-#include "core/acquisition/spectrum_consumer.hpp"
 #include "core/plan/sweep_config.hpp"
 #include "device/radio.hpp"
 #include "engine/processing_thread.hpp"
 #include "engine/radio_supervisor.hpp"
+#include "specan/core/spectrum/spectrum_consumer.hpp"
 
 namespace specan {
 

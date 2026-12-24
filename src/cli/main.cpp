@@ -10,12 +10,12 @@
 
 #include "cli/options.hpp"
 #include "cli/sweep_printer.hpp"
-#include "core/text/frequency_text.hpp"
 #include "device/hackrf_radio.hpp"
 #include "device/simulated_radio.hpp"
 #include "engine/engine.hpp"
-#include "recording/reader.hpp"
-#include "recording/recording_tap.hpp"
+#include "specan/core/text/frequency_text.hpp"
+#include "specan/recording/reader.hpp"
+#include "specan/recording/recording_tap.hpp"
 
 namespace specan::cli {
 namespace {

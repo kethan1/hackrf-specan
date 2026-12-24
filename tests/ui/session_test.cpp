@@ -1,24 +1,23 @@
-#include "ui/session.hpp"
+#include "specan/ui/session.hpp"
 
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <catch2/catch_test_macros.hpp>
 
 #include "device/simulated_radio.hpp"
-#include "support/temporary_directory.hpp"
+#include "specan/testing/qt_events.hpp"
+#include "specan/testing/temporary_directory.hpp"
+#include "ui/hackrf_receiver.hpp"
 
 using namespace specan;
 using namespace specan::ui;
 
+using test::process_events_until;
+
 namespace {
 
-template <typename Condition> bool process_events_until(Condition condition) {
-    QElapsedTimer timer;
-    timer.start();
-    while (!condition() && timer.elapsed() < 5000) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return condition();
+std::unique_ptr<Receiver> make_receiver(SpectrumConsumer& consumer) {
+    return std::make_unique<HackrfReceiver>([] { return make_simulated_radio(); }, RadioSettings{},
+                                            consumer);
 }
 
 } // namespace
@@ -27,24 +26,25 @@ TEST_CASE("frames reach the GUI thread and follow the settings", "[session]") {
     int argc = 0;
     QCoreApplication app(argc, nullptr);
 
-    Session session([] { return make_simulated_radio(); });
+    Session session(make_receiver);
+    auto& receiver = dynamic_cast<HackrfReceiver&>(session.receiver());
     const DisplayFrame* frame = nullptr;
     QObject::connect(&session, &Session::frame_arrived,
                      [&frame](const DisplayFrame* arrived) { frame = arrived; });
 
     SweepConfig config;
     config.ranges = {{2'400'000'000, 2'500'000'000}};
-    session.configure(config);
+    receiver.configure(config);
     session.apply({.viewport = {.columns = 300}});
-    session.set_running(true);
+    receiver.set_running(true);
 
     REQUIRE(process_events_until([&] { return frame != nullptr && !frame->peaks.empty(); }));
-    CHECK(frame->layout == session.engine().plan());
+    CHECK(frame->layout == receiver.layout());
     CHECK(frame->traces[0].size() == 300);
 
-    session.set_running(false);
+    receiver.set_running(false);
     REQUIRE(process_events_until(
-        [&] { return session.engine().status().state == EngineState::stopped; }));
+        [&] { return receiver.status().state == ReceiverStatus::State::stopped; }));
     session.apply({.viewport = {.left = 0.4, .right = 0.6, .columns = 500}});
     CHECK(process_events_until([&] { return frame->traces[0].size() == 500; }));
 }
@@ -55,14 +55,15 @@ TEST_CASE("a recording takes the place of the radio until it is closed", "[sessi
     const test::TemporaryDirectory directory;
     const auto path = directory / "a.specan";
 
-    Session session([] { return make_simulated_radio(); });
+    Session session(make_receiver);
+    auto& receiver = dynamic_cast<HackrfReceiver&>(session.receiver());
     const DisplayFrame* frame = nullptr;
     QObject::connect(&session, &Session::frame_arrived,
                      [&frame](const DisplayFrame* arrived) { frame = arrived; });
     SweepConfig config;
     config.ranges = {{5'000'000'000, 5'100'000'000}};
-    session.configure(config);
-    session.set_running(true);
+    receiver.configure(config);
+    receiver.set_running(true);
 
     session.start_recording(path);
     REQUIRE(process_events_until(
@@ -71,13 +72,13 @@ TEST_CASE("a recording takes the place of the radio until it is closed", "[sessi
     CHECK_FALSE(session.recording_status().has_value());
 
     config.ranges = {{88'000'000, 108'000'000}};
-    session.configure(config);
+    receiver.configure(config);
     const auto starts_at = [&frame](double hz) {
         return frame != nullptr && frame->layout->bands.front().start_hz == hz;
     };
     REQUIRE(process_events_until([&] { return starts_at(88e6); }));
 
-    session.set_running(false);
+    receiver.set_running(false);
     session.open_recording(path);
     CHECK(frame == nullptr);
     REQUIRE(process_events_until([&] { return starts_at(5e9); }));

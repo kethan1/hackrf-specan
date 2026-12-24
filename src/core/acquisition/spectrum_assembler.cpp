@@ -4,7 +4,7 @@
 #include <utility>
 
 #include "core/acquisition/sweep_block.hpp"
-#include "core/dsp/kernels.hpp"
+#include "specan/core/dsp/kernels.hpp"
 
 namespace specan {
 

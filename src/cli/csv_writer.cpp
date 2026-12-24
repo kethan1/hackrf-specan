@@ -6,8 +6,8 @@
 #include <format>
 #include <iterator>
 
-#include "core/dsp/kernels.hpp"
 #include "core/plan/radio_timing.hpp"
+#include "specan/core/dsp/kernels.hpp"
 
 namespace specan::cli {
 namespace {

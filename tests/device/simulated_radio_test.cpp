@@ -9,8 +9,8 @@
 #include <mutex>
 
 #include "core/acquisition/spectrum_assembler.hpp"
-#include "support/signals.hpp"
-#include "support/spectrum_recorder.hpp"
+#include "specan/testing/signals.hpp"
+#include "specan/testing/spectrum_recorder.hpp"
 
 using namespace specan;
 using Catch::Matchers::WithinAbs;

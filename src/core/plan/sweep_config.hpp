@@ -3,17 +3,11 @@
 #include <cstdint>
 #include <vector>
 
-#include "core/dsp/welch.hpp"
-#include "core/dsp/window.hpp"
+#include "specan/core/dsp/welch.hpp"
+#include "specan/core/dsp/window.hpp"
+#include "specan/core/spectrum/frequency_range.hpp"
 
 namespace specan {
-
-struct FrequencyRange {
-    std::uint64_t start_hz;
-    std::uint64_t stop_hz;
-
-    friend bool operator==(const FrequencyRange&, const FrequencyRange&) = default;
-};
 
 enum class SweepStyle {
     // Skips the center of the baseband with its flicker noise, at 10 MHz per tuning.

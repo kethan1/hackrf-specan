@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-#include "core/text/frequency_text.hpp"
+#include "specan/core/text/frequency_text.hpp"
 
 namespace specan::cli {
 namespace {

@@ -137,6 +137,7 @@ SweepPlan make_common_plan(const SweepConfig& config, std::uint32_t largest_fft)
     plan.bin_width_hz = double{radio::SAMPLE_RATE_HZ} / plan.fft_size;
     plan.dwell_blocks = config.dwell_blocks;
     plan.carrier_half_width = static_cast<std::uint32_t>(main_lobe_half_width(config.window));
+    plan.clock_hz = radio::CLOCK_HZ;
     plan.window = config.window;
     plan.detector = config.detector;
     return plan;

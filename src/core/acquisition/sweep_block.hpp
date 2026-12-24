@@ -5,8 +5,8 @@
 #include <optional>
 #include <span>
 
-#include "core/dsp/iq_sample.hpp"
 #include "core/plan/radio_timing.hpp"
+#include "specan/core/dsp/iq_sample.hpp"
 
 namespace specan {
 

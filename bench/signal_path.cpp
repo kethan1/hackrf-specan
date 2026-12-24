@@ -7,9 +7,9 @@
 #include <random>
 #include <vector>
 
-#include "core/dsp/welch.hpp"
 #include "core/plan/sweep_plan.hpp"
-#include "display/display_pipeline.hpp"
+#include "specan/core/dsp/welch.hpp"
+#include "specan/display/display_pipeline.hpp"
 
 using namespace specan;
 

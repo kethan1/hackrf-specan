@@ -6,8 +6,8 @@
 #include <stdexcept>
 #include <vector>
 
-#include "core/plan/spectrum_layout.hpp"
 #include "core/plan/sweep_config.hpp"
+#include "specan/core/spectrum/spectrum_layout.hpp"
 
 namespace specan {
 

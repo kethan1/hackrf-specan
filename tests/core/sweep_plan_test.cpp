@@ -233,30 +233,6 @@ TEST_CASE("spur rejection covers every bin again from other tunings", "[plan]") 
     CHECK(static_cast<double>(covered_once) * plan.bin_width_hz <= 20e6);
 }
 
-TEST_CASE("frequencies map back to their bins", "[plan]") {
-    const SweepPlan plan =
-        make_sweep_plan(sweep_of({{100 * MHZ, 120 * MHZ}, {900 * MHZ, 920 * MHZ}}));
-
-    for (const std::uint32_t bin : {0U, 17U, plan.bands[1].first_bin, plan.bin_count - 1}) {
-        CHECK(plan.bin_at(plan.frequency_at(bin)) == bin);
-    }
-    CHECK(plan.bin_at(0) == 0);
-    CHECK(plan.bin_at(1e12) == plan.bin_count - 1);
-    CHECK(plan.bin_at(130e6) == plan.bands[1].first_bin - 1);
-}
-
-TEST_CASE("plans know whether they cover the same spectrum", "[plan]") {
-    SweepConfig config = sweep_of({{100 * MHZ, 120 * MHZ}, {900 * MHZ, 920 * MHZ}});
-    const SweepPlan plan = make_sweep_plan(config);
-
-    config.bin_width_hz = 2'500;
-    CHECK(plan.covers_same_bands(make_sweep_plan(config)));
-    config.ranges[1].stop_hz += 40 * MHZ;
-    CHECK_FALSE(plan.covers_same_bands(make_sweep_plan(config)));
-    config.ranges.pop_back();
-    CHECK_FALSE(plan.covers_same_bands(make_sweep_plan(config)));
-}
-
 TEST_CASE("impossible requests are refused", "[plan]") {
     CHECK_THROWS_AS(make_sweep_plan(sweep_of({})), PlanError);
     CHECK_THROWS_AS(make_sweep_plan(sweep_of({{200 * MHZ, 100 * MHZ}})), PlanError);

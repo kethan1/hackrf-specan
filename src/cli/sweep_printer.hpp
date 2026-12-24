@@ -8,8 +8,8 @@
 
 #include "cli/csv_writer.hpp"
 #include "cli/options.hpp"
-#include "core/acquisition/spectrum_consumer.hpp"
-#include "core/filter/spur_filter.hpp"
+#include "specan/core/filter/spur_filter.hpp"
+#include "specan/core/spectrum/spectrum_consumer.hpp"
 
 namespace specan::cli {
 

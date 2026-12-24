@@ -4,8 +4,8 @@
 #include <span>
 #include <vector>
 
-#include "core/dsp/fft.hpp"
-#include "core/dsp/iq_sample.hpp"
+#include "specan/core/dsp/fft.hpp"
+#include "specan/core/dsp/iq_sample.hpp"
 
 namespace specan {
 

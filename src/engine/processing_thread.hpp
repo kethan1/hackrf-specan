@@ -12,9 +12,9 @@
 #include <thread>
 
 #include "core/acquisition/spectrum_assembler.hpp"
-#include "core/acquisition/spectrum_consumer.hpp"
 #include "device/radio.hpp"
 #include "engine/spsc_ring.hpp"
+#include "specan/core/spectrum/spectrum_consumer.hpp"
 
 namespace specan {
 

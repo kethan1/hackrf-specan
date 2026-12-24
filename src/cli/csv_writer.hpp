@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "core/plan/spectrum_layout.hpp"
+#include "specan/core/spectrum/spectrum_layout.hpp"
 
 namespace specan::cli {
 

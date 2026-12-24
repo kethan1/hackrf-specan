@@ -17,6 +17,7 @@ A native spectrum analyzer for the [HackRF One](https://greatscottgadgets.com/ha
 You need CMake 3.21, a C++20 compiler, Qt 6.8, libhackrf and FFTW 3. On Ubuntu 26.04, the only system tested so far:
 
 ```sh
+git submodule update --init
 sudo apt install build-essential cmake pkg-config qt6-base-dev qt6-base-private-dev \
     qt6-shadertools-dev libhackrf-dev libfftw3-dev catch2
 
@@ -56,10 +57,9 @@ Each layer only uses the ones below it.
 | --- | --- |
 | `src/ui`, `src/cli` | The two programs |
 | `src/engine` | Threads, radio supervision |
-| `src/display` | Traces, waterfall and axes, reduced to pixels |
-| `src/recording` | Recording files and their playback |
 | `src/device` | HackRF and simulated radio |
-| `src/core` | Sweep planning, signal processing, spur rejection |
+| `src/core` | Sweep planning and assembly |
+| `extern/specan` | Signal processing, display, recordings and most of the window, [shared](https://github.com/kethan1/specan) with [bladeRF-specan](https://github.com/kethan1/bladeRF-specan) |
 
 Run `./format.sh` before you commit.
 

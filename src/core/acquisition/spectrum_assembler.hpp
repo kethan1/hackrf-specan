@@ -7,9 +7,9 @@
 #include <span>
 #include <vector>
 
-#include "core/acquisition/spectrum_consumer.hpp"
-#include "core/dsp/welch.hpp"
 #include "core/plan/sweep_plan.hpp"
+#include "specan/core/dsp/welch.hpp"
+#include "specan/core/spectrum/spectrum_consumer.hpp"
 
 namespace specan {
 
