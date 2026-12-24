@@ -1,6 +1,8 @@
 include(CheckCXXSourceCompiles)
 
 add_library(specan-core STATIC
+  acquisition/spectrum_assembler.cpp
+  acquisition/sweep_block.cpp
   dsp/fft.cpp
   dsp/kernels.cpp
   dsp/welch.cpp
