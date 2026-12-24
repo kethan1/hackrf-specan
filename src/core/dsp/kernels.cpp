@@ -96,7 +96,8 @@ void lower_to_min(std::span<const float> in, std::span<float> inout) {
     const std::size_t count = in.size();
 
     for (std::size_t n = 0; n < count; ++n) {
-        held[n] = held[n] < source[n] ? held[n] : source[n];
+        const bool keep = held[n] < source[n] && held[n] > 0.0F;
+        held[n] = keep ? held[n] : source[n];
     }
 }
 
@@ -109,7 +110,8 @@ void blend(std::span<const float> in, float weight, std::span<float> inout) {
     const std::size_t count = in.size();
 
     for (std::size_t n = 0; n < count; ++n) {
-        average[n] += weight * (source[n] - average[n]);
+        const float blended = average[n] + weight * (source[n] - average[n]);
+        average[n] = average[n] > 0.0F ? blended : source[n];
     }
 }
 
@@ -123,6 +125,15 @@ MinMax min_max(std::span<const float> values) {
         high = high > value ? high : value;
     }
     return {low, high};
+}
+
+SPECAN_KERNEL
+std::uint8_t max_level(std::span<const std::uint8_t> levels) {
+    std::uint8_t high = 0;
+    for (const std::uint8_t level : levels) {
+        high = high > level ? high : level;
+    }
+    return high;
 }
 
 SPECAN_KERNEL
@@ -150,6 +161,23 @@ void to_decibels(std::span<const float> power, std::span<float> decibels) {
     for (std::size_t n = 0; n < count; ++n) {
         const float value = source[n] > MIN_POWER ? source[n] : MIN_POWER;
         result[n] = 10.0F * std::log10(value);
+    }
+}
+
+SPECAN_KERNEL
+void to_levels(std::span<const float> power, std::span<std::uint8_t> levels) {
+    assert(power.size() == levels.size());
+
+    const float* source = power.data();
+    std::uint8_t* result = levels.data();
+    const std::size_t count = power.size();
+
+    for (std::size_t n = 0; n < count; ++n) {
+        const float value = source[n] > MIN_POWER ? source[n] : MIN_POWER;
+        float level = 255.5F + 20.0F * std::log10(value);
+        level = level > 0.0F ? level : 0.0F;
+        level = level < 255.0F ? level : 255.0F;
+        result[n] = static_cast<std::uint8_t>(static_cast<int>(level));
     }
 }
 

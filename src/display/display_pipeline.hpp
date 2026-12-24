@@ -1,0 +1,100 @@
+#pragma once
+
+#include <array>
+#include <chrono>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <vector>
+
+#include "core/acquisition/spectrum_consumer.hpp"
+#include "display/column_reducer.hpp"
+#include "display/trace_set.hpp"
+#include "display/triple_buffer.hpp"
+#include "display/viewport.hpp"
+#include "display/waterfall_history.hpp"
+
+namespace specan {
+
+struct DisplaySettings {
+    Viewport viewport;
+    TraceSelection traces{true};
+    std::uint32_t average_length = 16;
+    double waterfall_rows_per_second = 30.0;
+    // Ignores new data, but still follows the viewport.
+    bool frozen = false;
+
+    friend bool operator==(const DisplaySettings&, const DisplaySettings&) = default;
+};
+
+struct Peak {
+    double frequency_hz;
+    float level_db;
+};
+
+// What the screen shows: one entry per pixel column, whatever the resolution of the sweep.
+struct DisplayFrame {
+    struct Trace {
+        std::vector<float> minimum_db;
+        std::vector<float> maximum_db;
+    };
+
+    std::shared_ptr<const SweepPlan> plan;
+    Viewport viewport;
+    // Traces that are not selected are empty.
+    std::array<Trace, TRACE_KINDS> traces;
+    std::vector<Peak> peaks;
+    WaterfallImage waterfall;
+};
+
+// Turns spectrum updates into frames. The user interface may call apply(), restart_traces() and
+// take_frame() from its own thread.
+class DisplayPipeline final : public SpectrumConsumer {
+  public:
+    // `on_frame` runs on the thread that delivers the updates.
+    explicit DisplayPipeline(std::function<void()> on_frame = {});
+
+    // Takes effect at the next flush().
+    void apply(const DisplaySettings& settings);
+    void restart_traces();
+
+    // The newest frame, or null if there is none since the last call.
+    [[nodiscard]] const DisplayFrame* take_frame() noexcept;
+
+    void begin(std::shared_ptr<const SweepPlan> plan) override;
+    void update(std::uint32_t first_bin, std::span<const float> power) override;
+    void end_sweep() override;
+    void flush() override;
+
+  private:
+    using Clock = std::chrono::steady_clock;
+
+    void adopt_settings();
+    void rebuild_view();
+    void redraw();
+    void reduce_changed_columns();
+    void publish();
+    [[nodiscard]] std::vector<Peak> find_peaks() const;
+
+    std::function<void()> on_frame_;
+    TripleBuffer<DisplayFrame> frames_;
+
+    std::mutex pending_mutex_;
+    std::optional<DisplaySettings> pending_settings_;
+    bool pending_restart_ = false;
+
+    // Owned by the thread that delivers the updates.
+    std::shared_ptr<const SweepPlan> plan_;
+    DisplaySettings settings_;
+    TraceSet traces_;
+    WaterfallHistory waterfall_;
+    ColumnReducer view_;
+    std::array<DisplayFrame::Trace, TRACE_KINDS> columns_;
+    BinRange changed_bins_{0, 0};
+    bool must_publish_ = false;
+    Clock::time_point last_publish_;
+};
+
+} // namespace specan

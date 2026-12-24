@@ -1,0 +1,9 @@
+add_library(specan-display STATIC
+  column_reducer.cpp
+  display_pipeline.cpp
+  peak_finder.cpp
+  trace_set.cpp
+  waterfall_history.cpp
+)
+specan_configure_target(specan-display)
+target_link_libraries(specan-display PUBLIC specan-core)

@@ -24,6 +24,7 @@ pkg_check_modules(FFTW3F REQUIRED IMPORTED_TARGET fftw3f)
 
 add_subdirectory(src/core)
 add_subdirectory(src/device)
+add_subdirectory(src/display)
 add_subdirectory(src/engine)
 add_subdirectory(src/cli)
 

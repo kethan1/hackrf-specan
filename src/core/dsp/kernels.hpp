@@ -25,13 +25,18 @@ void max_power(std::span<const std::complex<float>> spectrum, std::span<float> p
 
 void scale(std::span<const float> in, float factor, std::span<float> out);
 
+// These accumulate powers. An accumulator of exactly zero counts as empty.
 void raise_to_max(std::span<const float> in, std::span<float> inout);
 void lower_to_min(std::span<const float> in, std::span<float> inout);
 void blend(std::span<const float> in, float weight, std::span<float> inout);
 
 [[nodiscard]] MinMax min_max(std::span<const float> values);
+[[nodiscard]] std::uint8_t max_level(std::span<const std::uint8_t> levels);
 [[nodiscard]] int peak_magnitude(std::span<const IqSample> samples);
 
 void to_decibels(std::span<const float> power, std::span<float> decibels);
+
+// Packs decibels into a byte: 255 is 0 dB, and each step below is half a decibel.
+void to_levels(std::span<const float> power, std::span<std::uint8_t> levels);
 
 } // namespace specan::kernels

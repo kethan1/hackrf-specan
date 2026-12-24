@@ -25,6 +25,16 @@ specan_add_tests(device-tests
   LIBRARIES specan-device
 )
 
+specan_add_tests(display-tests
+  SOURCES
+    display/column_reducer_test.cpp
+    display/display_pipeline_test.cpp
+    display/peak_finder_test.cpp
+    display/trace_set_test.cpp
+    display/waterfall_history_test.cpp
+  LIBRARIES specan-display
+)
+
 specan_add_tests(engine-tests
   SOURCES
     engine/engine_test.cpp
