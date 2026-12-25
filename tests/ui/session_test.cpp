@@ -83,7 +83,8 @@ TEST_CASE("a recording takes the place of the radio until it is closed", "[sessi
     CHECK(frame == nullptr);
     REQUIRE(process_events_until([&] { return starts_at(5e9); }));
     REQUIRE(process_events_until([&] { return !session.player()->state().is_playing; }));
-    CHECK(frame->waterfall.row_count > 5);
+    // How many there are depends on how often the system wakes up the threads.
+    CHECK(frame->waterfall.row_count > 1);
 
     // The simulated radio has a harmonic of its clock at 5.04 GHz.
     const auto harmonic = [&frame] { return frame->traces[0][frame->traces[0].size() * 2 / 5]; };

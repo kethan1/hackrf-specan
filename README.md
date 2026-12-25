@@ -12,9 +12,19 @@ A native spectrum analyzer for the [HackRF One](https://greatscottgadgets.com/ha
 - Records at full resolution and plays back with seeking
 - `specan-cli` for sweeping without a GUI
 
+## Downloads
+
+Every [build of `main`](https://github.com/kethan1/hackrf-specan/actions/workflows/build.yml?query=branch%3Amain) comes with packages, at the bottom of its page. GitHub only offers them to users who are logged in.
+
+| System | |
+| --- | --- |
+| Linux | An AppImage for x86-64 and any distribution since about 2018 (glibc 2.28). Make it executable with `chmod +x` |
+| Windows 10 and 11 | A folder with `hackrf-specan.exe` |
+| macOS 13.3 and later | Disk images for Apple silicon and Intel. They are not signed, so allow the program under Privacy & Security after the first attempt |
+
 ## Building
 
-You need CMake 3.21, a C++20 compiler, Qt 6.8, libhackrf and FFTW 3. On Ubuntu 26.04, the only system tested so far:
+You need CMake 3.21, a C++20 compiler, Qt 6.8, libhackrf and FFTW 3. On Ubuntu 26.04:
 
 ```sh
 git submodule update --init
@@ -32,6 +42,8 @@ ctest --test-dir build
 | `SPECAN_BUILD_TESTS` | `ON` | Without it, Catch2 is not needed |
 | `SPECAN_BUILD_BENCH` | `OFF` | Builds `specan-bench` |
 | `SPECAN_SANITIZE` | | For example `thread` or `address,undefined` |
+
+[`extern/specan/packaging`](https://github.com/kethan1/specan/tree/main/packaging) has the scripts that build the packages for all systems.
 
 ## Usage
 

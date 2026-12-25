@@ -3,10 +3,13 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <concepts>
+#include <optional>
 #include <string>
 #include <string_view>
 
 #include "specan/core/text/frequency_text.hpp"
+#include "specan/core/text/number_text.hpp"
 
 namespace specan::cli {
 namespace {
@@ -67,7 +70,7 @@ class ArgumentReader {
         return take();
     }
 
-    template <typename T> [[nodiscard]] T number() {
+    template <std::integral T> [[nodiscard]] T number() {
         const std::string_view text = value();
         T result{};
         const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), result);
@@ -75,6 +78,16 @@ class ArgumentReader {
             reject(text);
         }
         return result;
+    }
+
+    [[nodiscard]] double decimal() {
+        const std::string_view text = value();
+        std::string_view rest = text;
+        const std::optional<double> result = take_number(rest);
+        if (!result || !rest.empty()) {
+            reject(text);
+        }
+        return *result;
     }
 
     [[nodiscard]] double frequency(double default_unit_hz) {
@@ -171,7 +184,7 @@ Options parse_options(std::span<const char* const> arguments) {
         } else if (reader.is("-n", "--sweeps")) {
             options.sweep_limit = reader.number<std::uint64_t>();
         } else if (reader.is("-t", "--time")) {
-            options.time_limit_seconds = reader.number<double>();
+            options.time_limit_seconds = reader.decimal();
         } else if (reader.is("-r", "--record")) {
             options.record_file = reader.value();
         } else if (reader.is("", "--play")) {
